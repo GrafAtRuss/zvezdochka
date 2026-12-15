@@ -1,7 +1,7 @@
 # Публикация в RuStore
 
 Пакет: `com.zvezdochka.kids`  
-Версия: 1.0.0 (versionCode 1)  
+Версия: 1.0.3 (versionCode 4)  
 targetSdk: 34, minSdk: 24  
 Категория: Детям  
 Возраст: 0+

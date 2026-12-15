@@ -1,5 +1,7 @@
 package com.zvezdochka.kids
 
+import android.content.Intent
+import android.net.Uri
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.ViewGroup
@@ -79,7 +81,8 @@ class MainActivity : AppCompatActivity() {
                 val allowed = url.startsWith("https://rutube.ru/api/") ||
                     url.startsWith("https://www.googleapis.com/youtube/") ||
                     url.startsWith("https://api.vk.com/method/") ||
-                    url.startsWith("https://www.youtube.com/generate_204")
+                    url.startsWith("https://www.youtube.com/generate_204") ||
+                    url.startsWith("https://api.github.com/repos/GrafAtRuss/zvezdochka/releases/")
                 if (!allowed || request.method != "GET") return null
                 return try {
                     val response = http.newCall(
@@ -186,6 +189,21 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun finishApp() {
             runOnUiThread { finish() }
+        }
+
+        @JavascriptInterface
+        fun openUpdate(url: String) {
+            val uri = Uri.parse(url)
+            val host = uri.host?.lowercase() ?: return
+            val path = uri.path ?: return
+            val apk = path.endsWith(".apk")
+            val githubRelease = host == "github.com" &&
+                path.startsWith("/GrafAtRuss/zvezdochka/releases/download/") &&
+                apk
+            if (uri.scheme != "https" || !githubRelease) return
+            runOnUiThread {
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+            }
         }
     }
 }
