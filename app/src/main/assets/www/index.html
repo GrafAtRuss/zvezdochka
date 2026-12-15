@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Звёздочка</title>
+<style>
+  :root { --bg:#f6efe4; --fg:#24170f; --p:#c4552a; --s:#fffaf3; --m:#7a6558; --line:#eadccb; --on:#fff; }
+  [data-band="small"] { --bg:#f3f7f2; --fg:#1c2b22; --p:#2f7d4a; --s:#fbfffb; --m:#5d7264; --line:#d5e6d8; }
+  [data-band="school"] { --bg:#f4f1ea; --fg:#1c2430; --p:#1d4e89; --s:#fffcf7; --m:#5c6878; --line:#ddd4c6; }
+  [data-band="teen"] { --bg:#14181f; --fg:#f4efe6; --p:#e8b84a; --s:#1e242e; --m:#b3aa9c; --line:#313846; --on:#1a1408; }
+  [data-holiday="catholic"] { --p:#7a1f2b; --bg:#f8efe8; --s:#fff8f4; --line:#edd5cc; --fg:#2a1216; }
+  [data-holiday="orthodox"] { --p:#c6a15a; --bg:#e7eef8; --s:#f7f9fd; --fg:#14233f; --line:#d5deee; --on:#1a1408; }
+  [data-holiday="newyear"] { --bg:#0e1a2b; --fg:#f7f1e4; --p:#d4a017; --s:#162536; --m:#c8bba4; --line:#2a3d55; --on:#1a1408; }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body { margin:0; font-family: system-ui, "Roboto", sans-serif; background:var(--bg); color:var(--fg); }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--p); outline-offset: 3px; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; position: relative; z-index: 1; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(32px, 5vw, 52px); margin: 8px 0; line-height: 1.05; }
+  h2 { font-family: Georgia, serif; margin: 0 0 8px; }
+  .muted { color: var(--m); }
+  .kicker { color: var(--p); font-weight: 700; letter-spacing: .04em; }
+  .row { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
+  .btn { min-height: 48px; border:0; border-radius: 16px; background: var(--p); color: var(--on); padding: 0 18px; font-weight: 700; }
+  .ghost { background: var(--s); color: var(--fg); border: 1px solid var(--line); }
+  input[type="text"], input[type="password"], input[type="number"] { height: 48px; width: 100%; border-radius: 16px; border: 1px solid var(--line); background: var(--s); padding: 0 14px; }
+  .grid { display:grid; gap:12px; margin-top: 20px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  [data-band="baby"] .grid { grid-template-columns: 1fr; }
+  [data-band="baby"] h1 { font-size: clamp(40px, 7vw, 64px); }
+  .card { display:flex; flex-direction:column; text-align:left; background:var(--s); border:1px solid var(--line); border-radius: 22px; overflow:hidden; color:inherit; padding:0; }
+  .card img { width:100%; aspect-ratio: 16/9; object-fit: cover; background: var(--line); }
+  .card b { padding: 12px 14px 0; font-size: 16px; }
+  .card span { padding: 6px 14px 14px; color: var(--m); font-size: 13px; }
+  .ornament { display:flex; gap:10px; align-items:center; margin-bottom: 8px; }
+  .ornament svg { width: 42px; height: 42px; flex: none; }
+  .steps { display:flex; gap:8px; flex-wrap:wrap; margin-top: 12px; }
+  .step { background: var(--s); border:1px solid var(--line); border-radius: 16px; padding: 8px; display:flex; align-items:center; gap:8px; }
+  .step b { min-width: 4.2em; text-align:center; }
+  .step button { width: 44px; height: 44px; border-radius: 12px; border:0; background: var(--p); color: var(--on); font-size: 22px; }
+  #player { position:fixed; inset:0; background:#000; color:#fff; display:none; flex-direction:column; z-index:5; }
+  #player iframe { flex:1; border:0; width:100%; background:#000; }
+  #next { position:absolute; left:0; right:0; bottom:0; background:rgba(0,0,0,.82); text-align:center; padding:16px; }
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:flex-end; justify-content:center; z-index:6; }
+  #sheet .box { background:var(--s); color:var(--fg); width:min(560px,100%); border-radius:24px; padding:20px; margin:16px; max-height: 90vh; overflow:auto; }
+  .pad { display:grid; grid-template-columns: repeat(3, 1fr); gap:8px; margin-top:12px; }
+  .pad button { height: 52px; border-radius: 14px; border:1px solid var(--line); background: var(--bg); font-weight: 700; }
+  .find { display:flex; gap:8px; margin-top:16px; }
+  .find input { flex:1; }
+  .snow { display:none; pointer-events:none; position:fixed; inset:0; overflow:hidden; z-index:0; }
+  [data-holiday="newyear"] .snow { display:block; }
+  .flake { position:absolute; top:-12px; color:#fff; opacity:.85; animation: fall linear infinite; }
+  @keyframes fall { to { transform: translateY(105vh); } }
+  @media (prefers-reduced-motion: reduce) { .flake { animation: none; display:none; } }
+  @media (min-width: 1000px) {
+    .card b { font-size: 20px; }
+    .btn { min-height: 56px; font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+<div class="snow" id="snow"></div>
+<div id="app" class="wrap"></div>
+<div id="player">
+  <div class="row" style="padding:12px;align-items:center">
+    <b id="ptitle"></b>
+    <button class="btn ghost" id="close" style="color:#fff;background:#333">Закрыть</button>
+  </div>
+  <iframe id="frame" title="Плеер" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
+  <div id="next" hidden>
+    <div id="ntext"></div>
+    <button class="btn" id="stay" style="margin-top:8px">Оставить это</button>
+  </div>
+</div>
+<div id="sheet"><div class="box" id="sheetbox"></div></div>
+<script>
+const BABY=/малыш|колыбел|форм|фигур|цвет|счита|счёт|цифр|алфавит|животн|песен|для самых малень|ползун|ясли|сортер|сортёр|пазл|песок|радуг|фрукт|овощ/i;
+const PRESCHOOL=/мульт|сказк|добр|песен|танц|детск|учим|развива|игруш|зоопарк|ферм/i;
+const SCHOOL=/школ|урок|физик|хими|истор|математик|опыт|наук|почему|географ|биолог/i;
+const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
+const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|наркот|казино|ставк/i;
+const $=id=>document.getElementById(id);
+const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
+let state={dob:"", yt:"", vk:"", videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}};
+
+function bridgeGet(k){ try { if (window.AndroidBridge) return AndroidBridge.get(k)||""; } catch(e) {} return ""; }
+function bridgeSet(k,v){ try { if (window.AndroidBridge) AndroidBridge.set(k, v); } catch(e) {} }
+function bridgeDel(k){ try { if (window.AndroidBridge) AndroidBridge.remove(k); } catch(e) {} }
+function readKey(k){
+  const fromBridge=bridgeGet(k);
+  if (fromBridge) return fromBridge;
+  try { return localStorage.getItem("zvezda-"+k)||""; } catch(e) { return ""; }
+}
+function writeKey(k,v){
+  try { localStorage.setItem("zvezda-"+k, v); } catch(e) {}
+  bridgeSet(k, v);
+}
+function dropKey(k){
+  try { localStorage.removeItem("zvezda-"+k); } catch(e) {}
+  bridgeDel(k);
+}
+
+function ageMonths(iso){
+  const b=new Date(iso+"T12:00:00");
+  if (Number.isNaN(b.getTime())) return 0;
+  const n=new Date();
+  let m=(n.getFullYear()-b.getFullYear())*12+(n.getMonth()-b.getMonth());
+  if(n.getDate()<b.getDate()) m--;
+  return Math.min(216, Math.max(0,m));
+}
+function formatAge(months){
+  const y=Math.floor(months/12), m=months%12;
+  const yp=y===1?"год":y>=2&&y<=4?"года":"лет";
+  const mp=m===1?"месяц":m>=2&&m<=4?"месяца":"месяцев";
+  if(!y) return m+" "+mp;
+  if(!m) return y+" "+yp;
+  return y+" "+yp+" "+m+" "+mp;
+}
+function holiday(){
+  const d=new Date(), month=d.getMonth()+1, day=d.getDate();
+  if(month===12 && day>=24 && day<=26) return "catholic";
+  if(month===1 && day>=6 && day<=8) return "orthodox";
+  if((month===12 && day===31)||(month===1 && day<=2)) return "newyear";
+  return "none";
+}
+function band(m){ return m<36?"baby":m<72?"small":m<144?"school":"teen"; }
+function greet(m,h){
+  if(h==="catholic") return m<72?"С Рождеством":"С Рождеством Христовым";
+  if(h==="orthodox") return m<72?"С Рождеством":"С Рождеством Христовым";
+  if(h==="newyear") return "С Новым годом";
+  if(m<24) return "Тихий вечер";
+  if(m<72) return "Что посмотрим";
+  if(m<144) return "Подборка на сегодня";
+  return "Для тебя";
+}
+function holidayLine(h){
+  if(h==="catholic") return "Католическое Рождество. На полке спокойные ролики этого возраста.";
+  if(h==="orthodox") return "Православное Рождество. Звезда над тихой полкой.";
+  if(h==="newyear") return "Новый год. Снег за окном, внутри только подходящее по возрасту.";
+  return "";
+}
+function ornament(h){
+  if(h==="catholic") return `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#7a1f2b" d="M8 40h48v6H8z"/><path fill="#d4a017" d="M32 6l4 12h12l-10 7 4 12-10-7-10 7 4-12-10-7h12z"/><path fill="#c4552a" d="M30 46h4v12h-4z"/></svg>`;
+  if(h==="orthodox") return `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#1c3d6e" d="M30 4h4v56h-4zM8 30h48v4H8z"/><path fill="#c6a15a" d="M32 14l3 8h8l-6 5 2 8-7-5-7 5 2-8-6-5h8z"/></svg>`;
+  if(h==="newyear") return `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#1c4b32" d="M32 6l14 44H18z"/><path fill="#d4a017" d="M32 18l2 6h6l-5 4 2 6-5-4-5 4 2-6-5-4h6z"/><rect fill="#7a1f2b" x="28" y="50" width="8" height="8"/></svg>`;
+  return `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" d="M32 6l6 16h16l-13 10 5 16-14-10-14 10 5-16L10 22h16z"/></svg>`;
+}
+function classify(title, description, adult, pg, ageMin){
+  const text=title+" "+(description||"");
+  if(adult || BLOCK.test(text) || pg===18) return null;
+  let min=36;
+  if(BABY.test(text) && !TEEN.test(text)) min=0;
+  else if(SCHOOL.test(text)) min=72;
+  else if(TEEN.test(text)) min=120;
+  else if(PRESCHOOL.test(text)) min=36;
+  if(ageMin>0) min=Math.max(min, ageMin*12);
+  if(pg>=16) min=Math.max(min, 192);
+  const tags=[];
+  const low=text.toLowerCase();
+  ["колыбельная","цвета","цифры","формы","животные","песенка","сказка","мультфильм","наука","школа","рождество","новый год"].forEach(t=>{ if(low.includes(t.slice(0,5))) tags.push(t); });
+  return {minAgeMonths:min, tags: tags.length?tags:["детское"]};
+}
+function allowed(v, age){
+  if(v.min>age) return false;
+  if(age<36 && v.min>0) return false;
+  if(age<72 && v.min>=120) return false;
+  if(age<144 && v.min>=192) return false;
+  return true;
+}
+function score(cur, v){
+  let s=cur.tags.filter(t=>v.tags.includes(t)).length*3;
+  if(cur.author && cur.author===v.author) s+=2;
+  if(cur.source===v.source) s+=1;
+  if(cur.duration && v.duration) s+=Math.max(0, 1.5-Math.abs(cur.duration-v.duration)/600);
+  return s;
+}
+function isoDur(s){
+  const m=/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s||"");
+  if(!m) return 0;
+  return (+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0);
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, function(c){ return "&#"+c.charCodeAt(0)+";"; });
+}
+function safeImg(u){ return /^https:\/\//.test(u||"") ? u : ""; }
+function fromRutube(raw){
+  if(!raw || !raw.id || !raw.title) return null;
+  const pg=raw.pg_rating&&raw.pg_rating.age;
+  const range=raw.age_range&&raw.age_range.min>0?raw.age_range.min:0;
+  const judged=classify(raw.title, raw.description||"", !!raw.is_adult, pg||0, range);
+  if(!judged) return null;
+  return {id:"rutube:"+raw.id, title:raw.title, thumbnail:safeImg(raw.thumbnail_url||raw.picture_url||""), duration:raw.duration||0, source:"RuTube", embed:"https://rutube.ru/play/embed/"+raw.id+"?autoplay=1", min:judged.minAgeMonths, tags:judged.tags, author:(raw.author&&raw.author.name)||""};
+}
+async function getJson(url){
+  const res=await fetch(url);
+  if(!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+async function rutube(url){
+  try {
+    const data=await getJson(url);
+    const rows=Array.isArray(data)?data.map(r=>r.video||r):(data.results||[]);
+    return rows.map(fromRutube).filter(Boolean);
+  } catch(e){ return []; }
+}
+function queryFor(age, q){
+  if(q&&q.trim()) return q.trim();
+  if(age<36) return "развивающее видео для малышей цвета цифры";
+  if(age<72) return "добрые мультфильмы для дошкольников";
+  if(age<144) return "познавательное для школьников";
+  return "наука документальное для подростков";
+}
+async function youtube(q, key, age){
+  if(!key) return [];
+  try {
+    const search=await getJson("https://www.googleapis.com/youtube/v3/search?"+new URLSearchParams({part:"snippet",type:"video",videoEmbeddable:"true",safeSearch:"strict",maxResults:"12",q,key}));
+    const ids=(search.items||[]).map(i=>i.id&&i.id.videoId).filter(Boolean);
+    if(!ids.length) return [];
+    const details=await getJson("https://www.googleapis.com/youtube/v3/videos?"+new URLSearchParams({part:"snippet,contentDetails,status",id:ids.join(","),key}));
+    return (details.items||[]).map(item=>{
+      if(item.status&&item.status.embeddable===false) return null;
+      if(item.contentDetails&&item.contentDetails.contentRating&&item.contentDetails.contentRating.ytRating==="ytAgeRestricted") return null;
+      const sn=item.snippet||{};
+      const judged=classify(sn.title||"", sn.description||"", false, item.status&&item.status.madeForKids?0:12, 0);
+      if(!judged) return null;
+      if(!(item.status&&item.status.madeForKids) && judged.minAgeMonths<72) judged.minAgeMonths=72;
+      const v={id:"youtube:"+item.id, title:sn.title, thumbnail:safeImg(sn.thumbnails&&(sn.thumbnails.medium||sn.thumbnails.default)&&((sn.thumbnails.medium&&sn.thumbnails.medium.url)||(sn.thumbnails.default&&sn.thumbnails.default.url))||""), duration:isoDur(item.contentDetails&&item.contentDetails.duration), source:"YouTube", embed:"https://www.youtube-nocookie.com/embed/"+item.id+"?rel=0&autoplay=1&enablejsapi=1", min:judged.minAgeMonths, tags:judged.tags, author:sn.channelTitle||""};
+      return allowed(v, age)?v:null;
+    }).filter(Boolean);
+  } catch(e){ return []; }
+}
+async function vk(q, token, age){
+  if(!token) return [];
+  try {
+    const data=await getJson("https://api.vk.com/method/video.search?"+new URLSearchParams({q, adult:"0", count:"15", access_token:token, v:"5.199"}));
+    if(data.error) return [];
+    return ((data.response&&data.response.items)||[]).map(item=>{
+      if(item.content_restricted) return null;
+      const judged=classify(item.title||"", item.description||"", false, 0, 0);
+      if(!judged) return null;
+      const img=(item.image||[]).slice().sort((a,b)=>(b.width||0)-(a.width||0))[0];
+      const v={id:"vk:"+item.owner_id+"_"+item.id, title:item.title, thumbnail:safeImg(img?img.url:""), duration:item.duration||0, source:"VK Видео", embed:"https://vk.com/video_ext.php?oid="+item.owner_id+"&id="+item.id+"&hd=2&autoplay=1&js_api=1", min:judged.minAgeMonths, tags:judged.tags, author:""};
+      return allowed(v, age)?v:null;
+    }).filter(Boolean);
+  } catch(e){ return []; }
+}
+async function load(q){
+  const age=ageMonths(state.dob);
+  const query=queryFor(age, q);
+  const parts=await Promise.all([
+    rutube("https://rutube.ru/api/video/recommendation/b54500e5c30ca39bf4b610b25839d1a7/"),
+    rutube("https://rutube.ru/api/video/category/42/?page=1"),
+    rutube("https://rutube.ru/api/video/category/7/?page=1"),
+    age>=72?rutube("https://rutube.ru/api/video/category/17/?page=1"):Promise.resolve([]),
+    age>=72?rutube("https://rutube.ru/api/video/category/52/?page=1"):Promise.resolve([]),
+    rutube("https://rutube.ru/api/search/video/?query="+encodeURIComponent(query)+"&page=1"),
+    youtube(query, state.yt, age),
+    vk(query, state.vk, age)
+  ]);
+  const seen=new Set();
+  state.videos=[];
+  parts.flat().forEach(v=>{
+    if(!v || seen.has(v.id) || !allowed(v, age)) return;
+    seen.add(v.id);
+    state.videos.push(v);
+  });
+  state.videos=state.videos.slice(0,48);
+}
+function paintSkin(){
+  const age=state.dob?ageMonths(state.dob):8;
+  document.body.dataset.band=band(age);
+  document.body.dataset.holiday=holiday();
+  const snow=$("snow");
+  if(holiday()==="newyear" && !snow.childElementCount){
+    for(let i=0;i<14;i++){
+      const f=document.createElement("span");
+      f.className="flake";
+      f.textContent="•";
+      f.style.left=(i*7+3)+"%";
+      f.style.animationDuration=(7+i%5)+"s";
+      f.style.animationDelay=(-i)+"s";
+      f.style.fontSize=(10+(i%4)*4)+"px";
+      snow.appendChild(f);
+    }
+  }
+}
+function isoParts(){
+  const y=state.parts.y, m=state.parts.m, d=state.parts.d;
+  const maxDay=new Date(y, m, 0).getDate();
+  const day=Math.min(d, maxDay);
+  state.parts.d=day;
+  return y+"-"+String(m).padStart(2,"0")+"-"+String(day).padStart(2,"0");
+}
+function ageOk(iso){
+  const b=new Date(iso+"T12:00:00"), n=new Date();
+  if(Number.isNaN(b.getTime()) || b>n) return false;
+  return ageMonths(iso)<=216;
+}
+function renderGate(){
+  paintSkin();
+  const h=holiday();
+  const iso=isoParts();
+  const ok=ageOk(iso);
+  const ageText=ok?formatAge(ageMonths(iso)):"Дата должна быть не старше 18 лет и не в будущем";
+  $("app").innerHTML=`<div class="ornament" style="color:var(--p)">${ornament(h)}<div class="kicker">Звёздочка</div></div>
+    <h1>Когда родился ребёнок</h1>
+    <p class="muted">Дальше только ролики этого возраста, от 0 месяцев до 18 лет. Дата остаётся на устройстве. Стрелки пульта двигают фокус, OK подтверждает.</p>
+    <div class="steps">
+      <div class="step"><button type="button" data-k="y" data-d="-1" aria-label="Год меньше">−</button><b id="ly">${state.parts.y}</b><button type="button" data-k="y" data-d="1" aria-label="Год больше">+</button></div>
+      <div class="step"><button type="button" data-k="m" data-d="-1" aria-label="Месяц меньше">−</button><b id="lm">${MONTHS[state.parts.m-1]}</b><button type="button" data-k="m" data-d="1" aria-label="Месяц больше">+</button></div>
+      <div class="step"><button type="button" data-k="d" data-d="-1" aria-label="День меньше">−</button><b id="ld">${state.parts.d}</b><button type="button" data-k="d" data-d="1" aria-label="День больше">+</button></div>
+    </div>
+    <p class="muted" id="ageLine" style="margin-top:12px">${escapeHtml(ageText)}</p>
+    <button class="btn" id="go" style="margin-top:8px" ${ok?"":"disabled"}>Открыть полку</button>`;
+  document.querySelectorAll(".step button").forEach(btn=>btn.onclick=()=>step(btn.dataset.k, Number(btn.dataset.d)));
+  $("go").onclick=()=>{
+    const value=isoParts();
+    if(!ageOk(value)) return;
+    writeKey("dob", value);
+    state.dob=value;
+    renderShelf();
+  };
+}
+function step(k, d){
+  const now=new Date();
+  if(k==="y") state.parts.y=Math.min(now.getFullYear(), Math.max(now.getFullYear()-18, state.parts.y+d));
+  if(k==="m") state.parts.m=((state.parts.m-1+d+120)%12)+1;
+  if(k==="d") state.parts.d=((state.parts.d-1+d+31)%31)+1;
+  renderGate();
+  const again=document.querySelector('.step button[data-k="'+k+'"][data-d="'+d+'"]');
+  if(again) again.focus();
+}
+async function renderShelf(){
+  paintSkin();
+  const age=ageMonths(state.dob);
+  const h=holiday();
+  const line=holidayLine(h);
+  $("app").innerHTML=`<div class="row"><div>
+      <div class="ornament" style="color:var(--p)">${ornament(h)}<div class="kicker">Звёздочка</div></div>
+      <h1>${escapeHtml(greet(age, h))}</h1>
+      <p class="muted">${escapeHtml(formatAge(age))} · только подходящее · пульт: стрелки и OK</p>
+      ${line?`<p>${escapeHtml(line)}</p>`:""}
+    </div><button class="btn ghost" id="parent">Родителю</button></div>
+    ${band(age)==="baby"?"":`<form class="find" id="find"><input id="q" type="text" placeholder="Найти" autocomplete="off"><button class="btn" type="submit">Найти</button></form>`}
+    <p class="muted" id="status">Подбираем по возрасту…</p><div class="grid" id="grid"></div>`;
+  $("parent").onclick=openParent;
+  const form=$("find");
+  if(form) form.onsubmit=e=>{ e.preventDefault(); fill($("q").value); };
+  await fill("");
+}
+async function fill(q){
+  const status=$("status");
+  if(!status) return;
+  status.textContent="Подбираем по возрасту…";
+  try { await load(q); } catch(e){ status.textContent="Каталог не открылся. Проверьте сеть."; return; }
+  if(!state.videos.length){
+    status.textContent="Для этого возраста сейчас нет подходящих роликов. Проверьте сеть.";
+  } else if(!state.yt && !state.vk){
+    status.textContent="Сейчас RuTube. YouTube и VK Видео подключаются в разделе родителя.";
+  } else if(state.yt && state.ytUp===false){
+    status.textContent="YouTube сейчас недоступен. Остальное на полке открывается.";
+  } else {
+    status.textContent=state.videos.length+" роликов по возрасту";
+  }
+  $("grid").innerHTML=state.videos.map((v,i)=>`<button class="card" data-i="${i}"><img alt="" src="${escapeHtml(v.thumbnail)}"><b>${escapeHtml(v.title)}</b><span>${escapeHtml(v.source)}${v.author?" · "+escapeHtml(v.author):""}</span></button>`).join("");
+  [...document.querySelectorAll(".card")].forEach(btn=>{
+    const img=btn.querySelector("img");
+    if(img && !img.getAttribute("src")) img.remove();
+    img && (img.onerror=()=>img.remove());
+    btn.onclick=()=>openVideo(state.videos[Number(btn.dataset.i)]);
+  });
+  const first=document.querySelector(".card");
+  if(first) first.focus();
+}
+function openVideo(v){
+  if(!v) return;
+  state.current=v; state.played=0; state.count=null;
+  $("ptitle").textContent=v.title;
+  $("frame").src=v.embed;
+  $("player").style.display="flex";
+  $("next").hidden=true;
+  clearInterval(state.timer);
+  $("close").focus();
+  if(v.duration>0){
+    state.timer=setInterval(()=>{
+      if(document.visibilityState!=="visible" || !state.current) return;
+      state.played++;
+      if(state.played>=v.duration && state.count===null) beginNext();
+    },1000);
+  }
+}
+function beginNext(){
+  if(state.count!==null || !state.current) return;
+  state.count=5;
+  $("next").hidden=false;
+  tick();
+}
+function tick(){
+  if(state.count===null || !state.current) return;
+  $("ntext").textContent="Дальше похожее через "+state.count+" с";
+  if(state.count<=0){ playNext(); return; }
+  setTimeout(()=>{ if(state.count===null) return; state.count--; tick(); },1000);
+}
+async function playNext(){
+  const cur=state.current;
+  if(!cur || $("player").style.display!=="flex") return;
+  const age=ageMonths(state.dob);
+  let pool=[];
+  if(cur.id.startsWith("rutube:")) pool=await rutube("https://rutube.ru/api/video/recommendation/"+encodeURIComponent(cur.id.slice(7))+"/");
+  const cands=(pool.length?pool:state.videos).filter(v=>v.id!==cur.id && allowed(v, age));
+  cands.sort((a,b)=>score(cur,b)-score(cur,a));
+  if(cands[0]) openVideo(cands[0]); else closePlayer();
+}
+function closePlayer(){
+  clearInterval(state.timer);
+  state.current=null; state.count=null;
+  $("frame").src="about:blank";
+  $("player").style.display="none";
+  $("next").hidden=true;
+}
+$("close").onclick=closePlayer;
+$("stay").onclick=()=>{ state.count=null; $("next").hidden=true; clearInterval(state.timer); };
+window.addEventListener("message", e=>{
+  let data=e.data;
+  if(typeof data==="string"){ try { data=JSON.parse(data); } catch(err) { data=e.data; } }
+  const raw=typeof e.data==="string"?e.data:JSON.stringify(e.data||"");
+  if(/ended|complete|stopped|playComplete/i.test(raw)) beginNext();
+  if(data && typeof data==="object"){
+    if(data.info===0 || (data.info && data.info.playerState===0)) beginNext();
+    const st=data.data&&data.data.state;
+    if(st && /ended|complete|stopped/i.test(String(st))) beginNext();
+  }
+});
+window.zvezdaBack=function(){
+  if($("sheet").style.display==="flex"){ $("sheet").style.display="none"; return true; }
+  if(state.current){ closePlayer(); return true; }
+  if(window.AndroidBridge) AndroidBridge.finishApp();
+  return true;
+};
+function openParent(){
+  const a=4+Math.floor(Math.random()*5), b=4+Math.floor(Math.random()*5);
+  let answer="";
+  $("sheet").style.display="flex";
+  $("sheetbox").innerHTML=`<h2>Для родителя</h2><p>Сколько будет ${a} × ${b}?</p><p id="ansLine" style="font-size:28px;margin:8px 0"> </p><div class="pad" id="pad"></div><button class="btn ghost" id="sheetClose" style="margin-top:12px">Закрыть</button>`;
+  const pad=$("pad");
+  "1234567890⌫".split("").forEach(ch=>{
+    const btn=document.createElement("button");
+    btn.type="button";
+    btn.textContent=ch==="⌫"?"Стереть":ch;
+    btn.onclick=()=>{
+      answer=ch==="⌫"?answer.slice(0,-1):(answer+ch).slice(0,3);
+      $("ansLine").textContent=answer||" ";
+      if(Number(answer)===a*b) showParentForm();
+    };
+    pad.appendChild(btn);
+  });
+  $("sheetClose").onclick=()=>{ $("sheet").style.display="none"; };
+  pad.querySelector("button").focus();
+}
+function showParentForm(){
+  $("sheetbox").innerHTML=`<h2>Для родителя</h2>
+    <label>Ключ YouTube Data API</label><input id="yt" type="text" value="${escapeHtml(state.yt)}" autocomplete="off">
+    <label style="display:block;margin-top:10px">Токен VK</label><input id="vk" type="password" value="${escapeHtml(state.vk)}" autocomplete="off">
+    <p class="muted">Ключи остаются на устройстве и нужны только для поиска. RuTube работает без них. На телевизоре ключ удобнее ввести с телефона.</p>
+    <button class="btn" id="save">Сохранить</button>
+    <button class="btn ghost" id="reset" style="margin-left:8px">Сменить дату</button>
+    <button class="btn ghost" id="sheetClose" style="margin-left:8px">Закрыть</button>`;
+  $("save").onclick=()=>{
+    state.yt=$("yt").value.trim(); state.vk=$("vk").value.trim();
+    writeKey("yt", state.yt); writeKey("vk", state.vk);
+    $("sheet").style.display="none";
+    renderShelf();
+  };
+  $("reset").onclick=()=>{ dropKey("dob"); state.dob=""; $("sheet").style.display="none"; renderGate(); };
+  $("sheetClose").onclick=()=>{ $("sheet").style.display="none"; };
+}
+document.addEventListener("keydown", e=>{
+  if($("sheet").style.display==="flex"){
+    if(e.key==="Escape") $("sheet").style.display="none";
+    return;
+  }
+  if(state.current){ if(e.key==="Escape" || e.key==="Backspace") closePlayer(); return; }
+  const cards=[...document.querySelectorAll(".card")];
+  if(!cards.length || !$("grid")) return;
+  const i=cards.findIndex(c=>c===document.activeElement);
+  const cols=getComputedStyle($("grid")).gridTemplateColumns.split(" ").filter(Boolean).length||1;
+  let n=i<0?0:i;
+  if(e.key==="ArrowRight") n=Math.min(cards.length-1, n+1);
+  else if(e.key==="ArrowLeft") n=Math.max(0, n-1);
+  else if(e.key==="ArrowDown") n=Math.min(cards.length-1, n+cols);
+  else if(e.key==="ArrowUp") n=Math.max(0, n-cols);
+  else return;
+  e.preventDefault();
+  cards[n].focus();
+});
+async function boot(){
+  state.dob=readKey("dob");
+  state.yt=readKey("yt");
+  state.vk=readKey("vk");
+  const now=new Date();
+  const back=new Date(now.getFullYear()-4, now.getMonth(), now.getDate());
+  state.parts={y:back.getFullYear(), m:back.getMonth()+1, d:back.getDate()};
+  if(state.yt){
+    try {
+      const r=await fetch("https://www.youtube.com/generate_204");
+      state.ytUp=r.ok || r.status===204;
+    } catch(e) { state.ytUp=false; }
+  }
+  if(state.dob && ageOk(state.dob)) renderShelf();
+  else {
+    renderGate();
+    const first=document.querySelector(".step button");
+    if(first) first.focus();
+  }
+}
+boot();
+</script>
+</body>
+</html>

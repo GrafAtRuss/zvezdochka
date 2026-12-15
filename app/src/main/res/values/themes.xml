@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Zvezdochka" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#f6efe4</item>
+        <item name="android:statusBarColor">#c4552a</item>
+    </style>
+</resources>

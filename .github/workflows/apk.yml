@@ -1,0 +1,36 @@
+name: APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: SDK
+        run: yes | sdkmanager --licenses >/dev/null && sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - name: Assemble
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - name: Name APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk Zvezdochka-1.0.0-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zvezdochka-debug
+          path: Zvezdochka-1.0.0-debug.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Звёздочка 1.0.0
+          overwrite_files: true
+          files: Zvezdochka-1.0.0-debug.apk
+          body: |
+            Тестовая сборка для телефона и Android TV. Подпись debug: её можно поставить себе, но в RuStore и YaOS нужна своя подпись разработчика (см. store/RUSTORE.md).
+            RuTube открывается сразу. YouTube и VK — ключом родителя внутри приложения.
