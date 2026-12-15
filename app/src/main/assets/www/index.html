@@ -81,9 +81,10 @@ const PRESCHOOL=/мульт|сказк|добр|песен|танц|детск|�
 const SCHOOL=/школ|урок|физик|хими|истор|математик|опыт|наук|почему|географ|биолог/i;
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|наркот|казино|ставк/i;
+const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
-let state={dob:"", yt:"", vk:"", videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}};
+let state={dob:"", yt:"", vk:"", videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null};
 
 function bridgeGet(k){ try { if (window.AndroidBridge) return AndroidBridge.get(k)||""; } catch(e) {} return ""; }
 function bridgeSet(k,v){ try { if (window.AndroidBridge) AndroidBridge.set(k, v); } catch(e) {} }
@@ -100,6 +101,43 @@ function writeKey(k,v){
 function dropKey(k){
   try { localStorage.removeItem("zvezda-"+k); } catch(e) {}
   bridgeDel(k);
+}
+function loadTaste(){
+  try {
+    const raw=readKey("taste");
+    const p=raw?JSON.parse(raw):{};
+    return { tags:p.tags||{}, authors:p.authors||{}, finished:Array.isArray(p.finished)?p.finished.slice(0,40):[] };
+  } catch(e) { return {tags:{},authors:{},finished:[]}; }
+}
+function clipMap(obj){
+  const o={};
+  Object.keys(obj||{}).forEach(k=>{ const n=Math.max(-8, Math.min(12, Math.round(obj[k]||0))); if(n) o[k]=n; });
+  return o;
+}
+function saveTaste(t){
+  const next={ tags:clipMap(t.tags), authors:clipMap(t.authors), finished:(t.finished||[]).slice(0,40) };
+  writeKey("taste", JSON.stringify(next));
+  state.taste=next;
+}
+function tasteOf(v){
+  let s=0;
+  (v.tags||[]).forEach(t=>{ s+=state.taste.tags[t]||0; });
+  if(v.author) s+=(state.taste.authors[v.author]||0)*2;
+  if(state.taste.finished.indexOf(v.id)>=0) s-=6;
+  return s;
+}
+function bump(v, delta, finished){
+  if(!v) return;
+  const tags=Object.assign({}, state.taste.tags);
+  const authors=Object.assign({}, state.taste.authors);
+  (v.tags||[]).forEach(tag=>{ tags[tag]=(tags[tag]||0)+delta; });
+  if(v.author) authors[v.author]=(authors[v.author]||0)+delta;
+  let done=state.taste.finished.filter(id=>id!==v.id);
+  if(finished) done=[v.id].concat(done);
+  saveTaste({ tags, authors, finished:done });
+}
+function learned(){
+  return Object.keys(state.taste.tags).some(k=>state.taste.tags[k]>0) || Object.keys(state.taste.authors).some(k=>state.taste.authors[k]>0);
 }
 
 function ageMonths(iso){
@@ -149,7 +187,7 @@ function ornament(h){
 }
 function classify(title, description, adult, pg, ageMin){
   const text=title+" "+(description||"");
-  if(adult || BLOCK.test(text) || pg===18) return null;
+  if(adult || BLOCK.test(text) || AD.test(text) || pg===18) return null;
   let min=36;
   if(BABY.test(text) && !TEEN.test(text)) min=0;
   else if(SCHOOL.test(text)) min=72;
@@ -222,11 +260,12 @@ async function youtube(q, key, age){
     return (details.items||[]).map(item=>{
       if(item.status&&item.status.embeddable===false) return null;
       if(item.contentDetails&&item.contentDetails.contentRating&&item.contentDetails.contentRating.ytRating==="ytAgeRestricted") return null;
+      if(!(item.status&&item.status.madeForKids)) return null;
       const sn=item.snippet||{};
-      const judged=classify(sn.title||"", sn.description||"", false, item.status&&item.status.madeForKids?0:12, 0);
+      const judged=classify(sn.title||"", sn.description||"", false, 0, 0);
       if(!judged) return null;
-      if(!(item.status&&item.status.madeForKids) && judged.minAgeMonths<72) judged.minAgeMonths=72;
-      const v={id:"youtube:"+item.id, title:sn.title, thumbnail:safeImg(sn.thumbnails&&(sn.thumbnails.medium||sn.thumbnails.default)&&((sn.thumbnails.medium&&sn.thumbnails.medium.url)||(sn.thumbnails.default&&sn.thumbnails.default.url))||""), duration:isoDur(item.contentDetails&&item.contentDetails.duration), source:"YouTube", embed:"https://www.youtube-nocookie.com/embed/"+item.id+"?rel=0&autoplay=1&enablejsapi=1", min:judged.minAgeMonths, tags:judged.tags, author:sn.channelTitle||""};
+      const thumb=sn.thumbnails&&(sn.thumbnails.medium||sn.thumbnails.default);
+      const v={id:"youtube:"+item.id, title:sn.title, thumbnail:safeImg(thumb&&thumb.url||""), duration:isoDur(item.contentDetails&&item.contentDetails.duration), source:"YouTube", embed:"https://www.youtube-nocookie.com/embed/"+item.id+"?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=1&enablejsapi=1", min:judged.minAgeMonths, tags:judged.tags, author:sn.channelTitle||""};
       return allowed(v, age)?v:null;
     }).filter(Boolean);
   } catch(e){ return []; }
@@ -266,6 +305,7 @@ async function load(q){
     seen.add(v.id);
     state.videos.push(v);
   });
+  state.videos.sort((a,b)=>tasteOf(b)-tasteOf(a));
   state.videos=state.videos.slice(0,48);
 }
 function paintSkin(){
@@ -357,81 +397,126 @@ async function fill(q){
   try { await load(q); } catch(e){ status.textContent="Каталог не открылся. Проверьте сеть."; return; }
   if(!state.videos.length){
     status.textContent="Для этого возраста сейчас нет подходящих роликов. Проверьте сеть.";
-  } else if(!state.yt && !state.vk){
-    status.textContent="Сейчас RuTube. YouTube и VK Видео подключаются в разделе родителя.";
-  } else if(state.yt && state.ytUp===false){
-    status.textContent="YouTube сейчас недоступен. Остальное на полке открывается.";
   } else {
-    status.textContent=state.videos.length+" роликов по возрасту";
+    const head=learned()
+      ? "Плейлист по тому, что уже досмотрели. "
+      : "Досмотренное запоминается и собирает следующий плейлист. ";
+    let tail="Рекламные ролики не берём.";
+    if(!state.yt && !state.vk) tail+=" Сейчас RuTube. YouTube для детей и VK — в разделе родителя.";
+    else if(state.yt && state.ytUp===false) tail+=" YouTube сейчас недоступен.";
+    status.textContent=head+tail;
   }
   $("grid").innerHTML=state.videos.map((v,i)=>`<button class="card" data-i="${i}"><img alt="" src="${escapeHtml(v.thumbnail)}"><b>${escapeHtml(v.title)}</b><span>${escapeHtml(v.source)}${v.author?" · "+escapeHtml(v.author):""}</span></button>`).join("");
   [...document.querySelectorAll(".card")].forEach(btn=>{
     const img=btn.querySelector("img");
     if(img && !img.getAttribute("src")) img.remove();
     img && (img.onerror=()=>img.remove());
-    btn.onclick=()=>openVideo(state.videos[Number(btn.dataset.i)]);
+    btn.onclick=()=>openVideo(state.videos[Number(btn.dataset.i)], "pick");
   });
   const first=document.querySelector(".card");
   if(first) first.focus();
 }
-function openVideo(v){
+function pickNext(cur, pool){
+  const age=ageMonths(state.dob);
+  const list=(pool&&pool.length?pool:state.videos).filter(v=>v && v.id!==cur.id && allowed(v, age));
+  const fresh=list.filter(v=>state.taste.finished.indexOf(v.id)<0);
+  const use=fresh.length?fresh:list;
+  use.sort((a,b)=>(score(cur,b)+tasteOf(b))-(score(cur,a)+tasteOf(a)));
+  return use[0]||null;
+}
+function settle(kind){
+  if(!state.current || state.settled) return;
+  state.settled=true;
+  const dur=state.current.duration||0;
+  const done=kind==="finish" || (dur>=30 && state.played>=dur*0.8);
+  if(done) bump(state.current, 3, true);
+  else if(state.played<15) bump(state.current, -2, false);
+  else if(state.played>=40) bump(state.current, 1, false);
+}
+function openVideo(v, why){
   if(!v) return;
-  state.current=v; state.played=0; state.count=null;
+  if(state.current && state.current.id!==v.id) settle("close");
+  state.current=v;
+  state.played=0;
+  state.count=null;
+  state.sawPlay=false;
+  state.settled=false;
+  state.held=false;
+  state.pending=null;
+  if(why==="pick") bump(v, 1, false);
   $("ptitle").textContent=v.title;
   $("frame").src=v.embed;
   $("player").style.display="flex";
   $("next").hidden=true;
   clearInterval(state.timer);
   $("close").focus();
-  if(v.duration>0){
-    state.timer=setInterval(()=>{
-      if(document.visibilityState!=="visible" || !state.current) return;
-      state.played++;
-      if(state.played>=v.duration && state.count===null) beginNext();
-    },1000);
-  }
+  state.timer=setInterval(()=>{
+    if(document.visibilityState!=="visible" || !state.current || state.held) return;
+    state.played++;
+    const dur=v.duration||0;
+    if(dur>=30 && state.played>=dur) beginNext();
+  },1000);
 }
 function beginNext(){
-  if(state.count!==null || !state.current) return;
+  if(state.held || state.count!==null || !state.current) return;
+  state.pending=pickNext(state.current, state.videos);
   state.count=5;
   $("next").hidden=false;
   tick();
 }
 function tick(){
-  if(state.count===null || !state.current) return;
-  $("ntext").textContent="Дальше похожее через "+state.count+" с";
+  if(state.count===null || !state.current || state.held) return;
+  const name=state.pending?state.pending.title:"похожее";
+  $("ntext").textContent="Дальше в плейлисте через "+state.count+" с: "+name;
   if(state.count<=0){ playNext(); return; }
   setTimeout(()=>{ if(state.count===null) return; state.count--; tick(); },1000);
 }
 async function playNext(){
   const cur=state.current;
   if(!cur || $("player").style.display!=="flex") return;
-  const age=ageMonths(state.dob);
-  let pool=[];
-  if(cur.id.startsWith("rutube:")) pool=await rutube("https://rutube.ru/api/video/recommendation/"+encodeURIComponent(cur.id.slice(7))+"/");
-  const cands=(pool.length?pool:state.videos).filter(v=>v.id!==cur.id && allowed(v, age));
-  cands.sort((a,b)=>score(cur,b)-score(cur,a));
-  if(cands[0]) openVideo(cands[0]); else closePlayer();
+  if(!state.settled){ state.settled=true; bump(cur, 3, true); }
+  let pool=state.videos;
+  if(cur.id.startsWith("rutube:")){
+    const extra=await rutube("https://rutube.ru/api/video/recommendation/"+encodeURIComponent(cur.id.slice(7))+"/");
+    if(extra.length) pool=extra.concat(state.videos);
+  }
+  const announced=state.pending && state.pending.id!==cur.id && allowed(state.pending, ageMonths(state.dob)) ? state.pending : null;
+  const next=announced || pickNext(cur, pool);
+  state.pending=null;
+  if(next) openVideo(next, "auto"); else closePlayer();
 }
 function closePlayer(){
+  settle("close");
   clearInterval(state.timer);
-  state.current=null; state.count=null;
+  state.current=null; state.count=null; state.pending=null;
   $("frame").src="about:blank";
   $("player").style.display="none";
   $("next").hidden=true;
 }
 $("close").onclick=closePlayer;
-$("stay").onclick=()=>{ state.count=null; $("next").hidden=true; clearInterval(state.timer); };
+$("stay").onclick=()=>{
+  state.held=true;
+  state.count=null;
+  $("next").hidden=true;
+  if(state.current) bump(state.current, 2, false);
+};
 window.addEventListener("message", e=>{
+  const frame=$("frame");
+  if(!frame || e.source!==frame.contentWindow) return;
   let data=e.data;
-  if(typeof data==="string"){ try { data=JSON.parse(data); } catch(err) { data=e.data; } }
-  const raw=typeof e.data==="string"?e.data:JSON.stringify(e.data||"");
-  if(/ended|complete|stopped|playComplete/i.test(raw)) beginNext();
-  if(data && typeof data==="object"){
-    if(data.info===0 || (data.info && data.info.playerState===0)) beginNext();
-    const st=data.data&&data.data.state;
-    if(st && /ended|complete|stopped/i.test(String(st))) beginNext();
-  }
+  if(typeof data==="string"){ try { data=JSON.parse(data); } catch(err){ return; } }
+  if(!data || typeof data!=="object") return;
+  const type=String(data.type||data.event||"");
+  if(/ad/i.test(type)) return;
+  const st=data.data&&data.data.state;
+  if(data.info===1 || st==="playing" || st==="play") state.sawPlay=true;
+  const ended=(type==="onStateChange" && data.info===0) || st==="ended" || st==="complete" || type==="player:playComplete";
+  if(!ended || !state.sawPlay || state.held || !state.current) return;
+  if(state.played<12) return;
+  const dur=state.current.duration||0;
+  if(dur>=30 && state.played<dur*0.7) return;
+  if(dur<30 && state.played<45) return;
+  beginNext();
 });
 window.zvezdaBack=function(){
   if($("sheet").style.display==="flex"){ $("sheet").style.display="none"; return true; }
@@ -499,6 +584,7 @@ async function boot(){
   state.dob=readKey("dob");
   state.yt=readKey("yt");
   state.vk=readKey("vk");
+  state.taste=loadTaste();
   const now=new Date();
   const back=new Date(now.getFullYear()-4, now.getMonth(), now.getDate());
   state.parts={y:back.getFullYear(), m:back.getMonth()+1, d:back.getDate()};

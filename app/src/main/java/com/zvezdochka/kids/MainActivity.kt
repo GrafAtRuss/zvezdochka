@@ -64,6 +64,16 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest
             ): WebResourceResponse? {
                 val url = request.url.toString()
+                if (isThirdPartyAd(url)) {
+                    return WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        200,
+                        "OK",
+                        mapOf("Access-Control-Allow-Origin" to "*"),
+                        java.io.ByteArrayInputStream(ByteArray(0))
+                    )
+                }
                 val allowed = url.startsWith("https://rutube.ru/api/") ||
                     url.startsWith("https://www.googleapis.com/youtube/") ||
                     url.startsWith("https://api.vk.com/method/") ||
@@ -116,6 +126,27 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun isThirdPartyAd(url: String): Boolean {
+        val host = android.net.Uri.parse(url).host?.lowercase() ?: return false
+        val blocked = listOf(
+            "doubleclick.net",
+            "googlesyndication.com",
+            "googleadservices.com",
+            "adfox.ru",
+            "yabs.yandex.ru",
+            "an.yandex.ru",
+            "ad.mail.ru",
+            "ads.vk.com",
+            "serving-sys.com",
+            "moatads.com",
+            "adnxs.com",
+            "criteo.com",
+            "taboola.com",
+            "outbrain.com"
+        )
+        return blocked.any { host == it || host.endsWith(".$it") }
+    }
+
     private inner class StoreBridge {
         private val prefs = getSharedPreferences("zvezda", MODE_PRIVATE)
 
@@ -124,7 +155,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun set(key: String, value: String) {
-            if (key.length > 40 || value.length > 4000) return
+            if (key.length > 40 || value.length > 20000) return
             prefs.edit().putString(key, value).apply()
         }
 
