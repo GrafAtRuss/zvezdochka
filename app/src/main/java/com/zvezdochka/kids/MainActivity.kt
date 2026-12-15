@@ -14,6 +14,8 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.concurrent.TimeUnit
 
@@ -93,7 +95,8 @@ class MainActivity : AppCompatActivity() {
                             .build()
                     ).execute()
                     val rawType = response.header("Content-Type", "application/json") ?: "application/json"
-                    val stream = response.body?.byteStream() ?: ByteArrayInputStream(ByteArray(0))
+                    val rawBody = response.body?.bytes() ?: ByteArray(0)
+                    val payload = if (url.contains("/api/play/options/")) withoutAdvert(rawBody) else rawBody
                     WebResourceResponse(
                         rawType.substringBefore(";").ifBlank { "application/json" },
                         "utf-8",
@@ -103,7 +106,7 @@ class MainActivity : AppCompatActivity() {
                             "Access-Control-Allow-Origin" to "*",
                             "Access-Control-Allow-Methods" to "GET, OPTIONS"
                         ),
-                        stream
+                        ByteArrayInputStream(payload)
                     )
                 } catch (_: Exception) {
                     null
@@ -133,6 +136,8 @@ class MainActivity : AppCompatActivity() {
             "googlesyndication.com",
             "googleadservices.com",
             "adfox.ru",
+            "adfox.yandex.ru",
+            "playoptions.rutube.ru",
             "yabs.yandex.ru",
             "an.yandex.ru",
             "ad.mail.ru",
@@ -144,7 +149,21 @@ class MainActivity : AppCompatActivity() {
             "taboola.com",
             "outbrain.com"
         )
-        return blocked.any { host == it || host.endsWith(".$it") }
+        if (blocked.any { host == it || host.endsWith(".$it") }) return true
+        return url.contains("adfox", ignoreCase = true)
+    }
+
+    private fun withoutAdvert(body: ByteArray): ByteArray {
+        val text = body.toString(Charsets.UTF_8)
+        if (!text.contains("\"advert\"")) return body
+        return try {
+            val root = JSONObject(text)
+            root.put("advert", JSONArray())
+            root.optJSONObject("meta")?.put("advert_rule_id", JSONObject.NULL)
+            root.toString().toByteArray(Charsets.UTF_8)
+        } catch (_: Exception) {
+            body
+        }
     }
 
     private inner class StoreBridge {
