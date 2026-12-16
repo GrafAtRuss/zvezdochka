@@ -52,18 +52,35 @@
   .langs { display:flex; gap:8px; margin: 8px 0 4px; }
   .pick { min-height:44px; border-radius:999px; border:1px solid var(--line); background:var(--s); padding:0 16px; font-weight:800; }
   .pick.on { background:var(--p); color:var(--on); border-color:transparent; }
-  #player { position:fixed; inset:0; background:var(--bg); color:var(--fg); display:none; flex-direction:column; z-index:5; padding:12px; }
-  #player .pbar { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
-  #player .back { background:transparent; border:1px solid var(--line); color:var(--fg); border-radius:999px; padding:10px 18px; min-height:48px; font-weight:700; }
-  #player .fsbar { margin-left:auto; border:2px solid var(--p); color:var(--p); background:var(--s); border-radius:14px; padding:10px 16px; min-height:48px; font-weight:800; }
-  #player .kicker { color:var(--p); font-weight:700; font-size:13px; letter-spacing:.04em; }
-  #ptitle { font-family:Georgia, "Times New Roman", serif; font-size:20px; line-height:1.15; }
-  #player .stage { position:relative; flex:1; min-height:0; background:#10080a; border-radius:18px; overflow:hidden; box-shadow:inset 0 0 0 1px var(--line); }
-  #player .stage iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; }
-  #player.fs { padding:0; background:#000; }
-  #player.fs .pbar { display:none; }
-  #player.fs .stage { border-radius:0; box-shadow:none; }
-  #next { display:none; }
+  #player { position:fixed; inset:0; display:none; z-index:5; background:#000; color:#fff; }
+  #player .stage { position:absolute; inset:0; }
+  #player .stage iframe, #wake { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; }
+  #wake { z-index:3; background:transparent; }
+  .deck { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; justify-content:space-between; pointer-events:none; transition:opacity .2s; }
+  .deck.hide { opacity:0; }
+  .deck-top, .deck-bar { pointer-events:none; }
+  .deck-top button, .deck-bar button, .deck-track { pointer-events:auto; }
+  .deck.hide button, .deck.hide .deck-track { pointer-events:none; }
+  .deck-top { display:flex; gap:12px; align-items:flex-start; padding:16px 16px 56px; background:linear-gradient(to bottom, rgba(16,10,8,.86), rgba(16,10,8,0)); }
+  .deck-back { pointer-events:auto; border:1px solid rgba(255,255,255,.7); background:rgba(16,10,8,.45); color:#fff; border-radius:999px; min-height:48px; padding:0 18px; font-weight:800; }
+  .deck-copy { flex:1; min-width:0; }
+  .deck-pill { display:inline-block; background:var(--p); color:var(--on); border-radius:999px; padding:4px 12px; font-size:13px; font-weight:800; }
+  .deck-title { display:block; margin-top:8px; font-family:Georgia, "Times New Roman", serif; font-size:clamp(20px, 3vw, 32px); line-height:1.15; text-shadow:0 1px 2px rgba(0,0,0,.45); }
+  .deck-ico, .deck-play, .deck-skip { width:64px; height:64px; border-radius:50%; border:0; background:var(--p); color:var(--on); flex:none; position:relative; }
+  .deck-bar { display:flex; align-items:center; gap:12px; padding:48px 16px calc(16px + env(safe-area-inset-bottom)); background:linear-gradient(to top, rgba(16,10,8,.9), rgba(16,10,8,0)); }
+  .deck-play i { display:inline-block; width:16px; height:18px; background:linear-gradient(var(--on), var(--on)) left/5px 100% no-repeat, linear-gradient(var(--on), var(--on)) right/5px 100% no-repeat; }
+  .deck.paused .deck-play i { width:0; height:0; background:none; border-style:solid; border-width:10px 0 10px 16px; border-color:transparent transparent transparent var(--on); }
+  .deck-skip:before, .deck-skip:after { content:""; position:absolute; top:50%; }
+  .deck-skip:before { left:16px; margin-top:-8px; border-style:solid; border-width:8px 10px 8px 0; border-color:transparent var(--on) transparent transparent; }
+  .deck-skip:after { left:30px; margin-top:-8px; border-style:solid; border-width:8px 0 8px 12px; border-color:transparent transparent transparent var(--on); }
+  .deck-skip.next:before { left:auto; right:30px; border-width:8px 0 8px 12px; border-color:transparent transparent transparent var(--on); }
+  .deck-skip.next:after { left:auto; right:16px; border-width:8px 12px 8px 0; border-color:transparent var(--on) transparent transparent; }
+  .deck-ico:before, .deck-ico:after { content:""; position:absolute; width:14px; height:14px; border:3px solid var(--on); }
+  .deck-ico:before { left:16px; top:16px; border-right:0; border-bottom:0; }
+  .deck-ico:after { right:16px; bottom:16px; border-left:0; border-top:0; }
+  .deck-track { flex:1; height:12px; border-radius:99px; background:rgba(255,255,255,.35); }
+  .deck-track b { display:block; height:100%; width:0; border-radius:99px; background:var(--p); }
+  .deck-time { min-width:96px; text-align:right; font-weight:800; font-size:16px; }
   #stay { width:100%; min-height:56px; border-radius:999px; margin-top:10px; }
   #sheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:flex-end; justify-content:center; z-index:6; }
   #sheet .box { background:var(--s); color:var(--fg); width:min(640px,100%); border-radius:24px 24px 0 0; padding:20px 16px calc(16px + env(safe-area-inset-bottom)); margin:0; max-height:92vh; overflow:auto; }
@@ -99,18 +116,27 @@
 <div class="snow" id="snow"></div>
 <div id="app" class="wrap"></div>
 <div id="player">
-  <div class="pbar">
-    <button class="back" id="close" type="button">Назад</button>
-    <div>
-      <div class="kicker" id="pkick"></div>
-      <div id="ptitle"></div>
-    </div>
-    <button class="fsbar" id="full" type="button">На весь экран</button>
-  </div>
   <div class="stage">
     <iframe id="frame" title="Плеер" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+    <button id="wake" type="button" aria-label="Показать плеер"></button>
+    <div class="deck paused" id="deck">
+      <div class="deck-top">
+        <button class="deck-back" id="close" type="button">Назад</button>
+        <div class="deck-copy">
+          <span class="deck-pill" id="pkick"></span>
+          <span class="deck-title" id="ptitle"></span>
+        </div>
+        <button class="deck-ico" id="full" type="button" aria-label="На весь экран"></button>
+      </div>
+      <div class="deck-bar">
+        <button class="deck-skip" id="prev" type="button" aria-label="Предыдущий"></button>
+        <button class="deck-play" id="play" type="button" aria-label="Пауза"><i></i></button>
+        <div class="deck-track" id="track"><b id="fill"></b></div>
+        <span class="deck-time" id="ptime">0:00</span>
+        <button class="deck-skip next" id="nextbtn" type="button" aria-label="Следующий"></button>
+      </div>
+    </div>
   </div>
-  <div id="next" hidden></div>
 </div>
 <div id="sheet"><div class="box" id="sheetbox"></div></div>
 <script>
@@ -120,10 +146,10 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.15";
+const APP_VERSION="1.0.16";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
-let state={dob:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:""};
+let state={dob:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0};
 const I18N={
   ru:{
     brand:"Звёздочка", born:"Когда родился ребёнок", bornHint:"Дальше только ролики этого возраста, от 0 месяцев до 18 лет. Дата остаётся на устройстве. Стрелки пульта двигают фокус, OK подтверждает.",
@@ -437,13 +463,11 @@ function playUrl(v){
   let e=String(v&&v.embed||"");
   e=e.replace("https://www.youtube-nocookie.com/embed/","https://www.youtube.com/embed/");
   e=e.replace(/[&?]playlist=[^&]*/g,"");
-  e=e.replace(/[&?]controls=0(?:&|$)/g,"");
+  e=e.replace(/[&?]controls=1(?:&|$)/g,"");
   if(!/[?&]autoplay=1(?:&|$)/.test(e)) e+=(e.includes("?")?"&":"?")+"autoplay=1";
   if(e.includes("youtube.com/embed/")){
     if(!/[?&]playsinline=1(?:&|$)/.test(e)) e+="&playsinline=1";
-    if(!/[?&]controls=1(?:&|$)/.test(e)) e+="&controls=1&fs=1&modestbranding=1";
-    const list=nativePlaylist(v);
-    if(list) e+="&playlist="+encodeURIComponent(list);
+    if(!/[?&]controls=0(?:&|$)/.test(e)) e+="&controls=0&fs=0&disablekb=1&modestbranding=1&iv_load_policy=3";
   }
   return e;
 }
@@ -782,6 +806,28 @@ function settle(kind){
   else if(state.played<15) bump(state.current, -2, false);
   else if(state.played>=40) bump(state.current, 1, false);
 }
+function clock(n){
+  n=Math.max(0, Math.floor(Number(n)||0));
+  const m=Math.floor(n/60), s=n%60;
+  return m+":"+(s<10?"0":"")+s;
+}
+function paintDeck(){
+  const d=state.dur || (state.current&&state.current.duration) || 0;
+  const at=state.pos||0;
+  $("fill").style.width=(d>0?Math.min(100, at/d*100):0)+"%";
+  $("ptime").textContent=clock(at)+" / "+clock(d);
+  $("deck").classList.toggle("paused", !!state.paused);
+}
+function showDeck(){
+  $("deck").classList.remove("hide");
+  clearTimeout(state.chrome);
+  state.chrome=setTimeout(function(){ if(!state.paused && state.current) $("deck").classList.add("hide"); }, 3500);
+}
+function frameCmd(func, args){
+  const frame=$("frame");
+  if(!frame || !frame.contentWindow) return;
+  try { frame.contentWindow.postMessage(JSON.stringify({event:"command", func:func, args:args==null?"":args}), "*"); } catch(e) {}
+}
 function openVideo(v, why){
   if(!v) return;
   if(state.current && state.current.id!==v.id) settle("close");
@@ -792,15 +838,18 @@ function openVideo(v, why){
   state.settled=false;
   state.held=false;
   state.pending=null;
+  state.pos=0;
+  state.dur=v.duration||0;
+  state.paused=false;
   if(why==="pick") bump(v, 1, false);
   clearPreviews();
   $("close").textContent=state.lang==="be"?"Назад":"Назад";
-  $("full").textContent=state.lang==="be"?"На ўвесь экран":"На весь экран";
   $("pkick").textContent=v.source||"";
   $("ptitle").textContent=v.title;
+  paintDeck();
+  showDeck();
   $("frame").src=playUrl(v);
-  $("player").style.display="flex";
-  $("next").hidden=true;
+  $("player").style.display="block";
   clearInterval(state.timer);
   enterNativeFull();
   $("frame").onload=function(){
@@ -812,7 +861,10 @@ function openVideo(v, why){
   state.timer=setInterval(()=>{
     if(document.visibilityState!=="visible" || !state.current || state.held) return;
     state.played++;
-    const dur=v.duration||0;
+    if(state.played%2===0){
+      try { $("frame").contentWindow.postMessage(JSON.stringify({event:"listening", id:1}), "*"); } catch(e) {}
+    }
+    const dur=state.dur || v.duration || 0;
     if(dur>=30 && state.played>=dur) beginNext();
   },1000);
 }
@@ -822,13 +874,7 @@ function beginNext(){
   state.count=0;
   playNext();
 }
-function tick(){
-  if(state.count===null || !state.current || state.held) return;
-  const name=state.pending?state.pending.title:t("similar");
-  $("ntext").textContent=t("nextIn")+" "+state.count+" с: "+name;
-  if(state.count<=0){ playNext(); return; }
-  setTimeout(()=>{ if(state.count===null) return; state.count--; tick(); },1000);
-}
+function tick(){}
 async function playNext(){
   const cur=state.current;
   if(!cur || $("player").style.display==="none") return;
@@ -851,14 +897,45 @@ function closePlayer(){
   $("frame").src="about:blank";
   $("player").style.display="none";
   $("player").classList.remove("fs");
-  $("next").hidden=true;
   leaveNativeFull();
 }
-$("close").onclick=closePlayer;
-$("full").onclick=function(){
+$("close").onclick=function(ev){ ev.stopPropagation(); closePlayer(); };
+$("full").onclick=function(ev){
+  ev.stopPropagation();
   if($("player").classList.contains("fs")) leaveNativeFull();
   else enterNativeFull();
+  showDeck();
 };
+$("prev").onclick=function(ev){
+  ev.stopPropagation();
+  const n=shelfNeighbor(-1);
+  if(n) openVideo(n, "pick");
+};
+$("nextbtn").onclick=function(ev){
+  ev.stopPropagation();
+  state.held=false;
+  state.count=null;
+  playNext();
+};
+$("play").onclick=function(ev){
+  ev.stopPropagation();
+  state.paused=!state.paused;
+  frameCmd(state.paused?"pauseVideo":"playVideo");
+  paintDeck();
+  showDeck();
+};
+$("track").onclick=function(ev){
+  ev.stopPropagation();
+  const d=state.dur || (state.current&&state.current.duration) || 0;
+  if(d<=0) return;
+  const box=this.getBoundingClientRect();
+  const x=Math.min(1, Math.max(0, (ev.clientX-box.left)/box.width));
+  state.pos=x*d;
+  frameCmd("seekTo", [state.pos, true]);
+  paintDeck();
+  showDeck();
+};
+$("wake").onclick=function(){ showDeck(); };
 window.addEventListener("message", e=>{
   const frame=$("frame");
   if(!frame || e.source!==frame.contentWindow) return;
@@ -868,7 +945,15 @@ window.addEventListener("message", e=>{
   const type=String(data.type||data.event||"");
   if(/ad/i.test(type)) return;
   const st=data.data&&data.data.state;
-  if(data.info===1 || st==="playing" || st==="play") state.sawPlay=true;
+  const info=data.info;
+  if(info && typeof info==="object"){
+    if(typeof info.currentTime==="number") state.pos=info.currentTime;
+    if(typeof info.duration==="number" && info.duration>1) state.dur=info.duration;
+    if(typeof info.playerState==="number") state.paused=info.playerState!==1;
+    paintDeck();
+  }
+  if(data.info===1 || st==="playing" || st==="play") { state.sawPlay=true; state.paused=false; paintDeck(); }
+  if(data.info===2 || st==="paused") { state.paused=true; paintDeck(); }
   const ended=(type==="onStateChange" && data.info===0) || st==="ended" || st==="complete" || type==="player:playComplete" || type==="ended";
   if(!ended || state.held || !state.current) return;
   beginNext();
