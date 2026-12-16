@@ -136,6 +136,9 @@ class MainActivity : AppCompatActivity() {
                         ByteArrayInputStream(ByteArray(0))
                     )
                 }
+                if (isYoutubeEmbed(request)) {
+                    return withReferer(request, "https://xn----8sbgknpmsdm.xn--p1ai/")
+                }
                 val allowed = url.startsWith("https://rutube.ru/api/") ||
                     url.startsWith("https://www.googleapis.com/youtube/") ||
                     url.startsWith("https://api.vk.com/method/") ||
@@ -196,13 +199,7 @@ class MainActivity : AppCompatActivity() {
                 web.evaluateJavascript("window.zvezdaBack&&window.zvezdaBack()") { }
             }
         })
-        web.loadDataWithBaseURL(
-            "https://xn----8sbgknpmsdm.xn--p1ai/zvezdochka/",
-            assets.open("www/index.html").bufferedReader(Charsets.UTF_8).use { it.readText() },
-            "text/html",
-            "utf-8",
-            "https://xn----8sbgknpmsdm.xn--p1ai/zvezdochka/"
-        )
+        web.loadUrl("file:///android_asset/www/index.html")
         web.requestFocus()
         handleAuthIntent(intent)
     }
@@ -238,6 +235,46 @@ class MainActivity : AppCompatActivity() {
             } else {
                 View.SYSTEM_UI_FLAG_VISIBLE
             }
+        }
+    }
+
+    private fun isYoutubeEmbed(request: WebResourceRequest): Boolean {
+        if (!request.method.equals("GET", true)) return false
+        val host = request.url.host?.lowercase(Locale.ROOT) ?: return false
+        val path = request.url.path ?: return false
+        return (host == "www.youtube.com" || host == "youtube.com" || host == "www.youtube-nocookie.com") &&
+            path.startsWith("/embed/")
+    }
+
+    private fun withReferer(request: WebResourceRequest, referer: String): WebResourceResponse? {
+        return try {
+            val call = Request.Builder().url(request.url.toString())
+            request.requestHeaders.forEach { (key, value) ->
+                val name = key.lowercase(Locale.ROOT)
+                if (name == "referer" || name == "host" || name == "content-length") return@forEach
+                call.header(key, value)
+            }
+            call.header("Referer", referer)
+            val response = http.newCall(call.build()).execute()
+            val rawType = response.header("Content-Type", "text/html") ?: "text/html"
+            val headers = linkedMapOf(
+                "Access-Control-Allow-Origin" to "*"
+            )
+            response.headers.forEach { header ->
+                val name = header.first.lowercase(Locale.ROOT)
+                if (name == "content-type" || name == "content-encoding" || name == "content-length" || name == "transfer-encoding") return@forEach
+                headers[header.first] = header.second
+            }
+            WebResourceResponse(
+                rawType.substringBefore(";").ifBlank { "text/html" },
+                "utf-8",
+                response.code,
+                if (response.message.isNotBlank()) response.message else "OK",
+                headers,
+                response.body?.byteStream() ?: ByteArrayInputStream(ByteArray(0))
+            )
+        } catch (_: Exception) {
+            null
         }
     }
 
