@@ -676,17 +676,26 @@ class MainActivity : AppCompatActivity() {
         val text = response.use { it.body?.string().orEmpty() }
         val out = JSONArray()
         val seen = HashSet<String>()
-        walkVk(out, seen, JSONObject(text))
+        walkVk(out, seen, JSONObject(text), query)
         return out.toString()
     }
 
-    private fun walkVk(out: JSONArray, seen: HashSet<String>, node: Any?) {
+    private fun titleMatches(title: String, query: String): Boolean {
+        val text = title.lowercase().replace('ё', 'е')
+        val words = query.lowercase().replace('ё', 'е')
+            .split(Regex("[^a-zа-я0-9]+"))
+            .filter { it.length > 2 }
+        if (words.isEmpty()) return false
+        return words.all { text.contains(it) }
+    }
+
+    private fun walkVk(out: JSONArray, seen: HashSet<String>, node: Any?, query: String) {
         if (out.length() >= 12 || node == null) return
         when (node) {
             is JSONObject -> {
                 val title = node.optString("title")
                 val type = node.optString("type")
-                if (node.has("owner_id") && node.has("image") && title.isNotBlank() && type != "short_video" && node.optInt("content_restricted") == 0) {
+                if (type == "video" && node.has("owner_id") && title.isNotBlank() && titleMatches(title, query) && node.optInt("content_restricted") == 0) {
                     val owner = node.optLong("owner_id")
                     val id = node.optLong("id")
                     val key = "${owner}_$id"
@@ -702,12 +711,12 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 val keys = node.keys()
-                while (keys.hasNext() && out.length() < 12) walkVk(out, seen, node.opt(keys.next()))
+                while (keys.hasNext() && out.length() < 12) walkVk(out, seen, node.opt(keys.next()), query)
             }
             is JSONArray -> {
                 for (i in 0 until node.length()) {
                     if (out.length() >= 12) break
-                    walkVk(out, seen, node.opt(i))
+                    walkVk(out, seen, node.opt(i), query)
                 }
             }
         }
@@ -791,6 +800,7 @@ class MainActivity : AppCompatActivity() {
             val item = items.optJSONObject(i) ?: continue
             if (item.optInt("content_restricted") != 0) continue
             val title = item.optString("title")
+            if (!titleMatches(title, query)) continue
             val owner = item.optLong("owner_id")
             val id = item.optLong("id")
             if (title.isBlank() || owner == 0L || id <= 0) continue

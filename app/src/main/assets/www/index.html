@@ -158,9 +158,9 @@ const BABY=/малыш|колыбел|калых|форм|фигур|цвет|с
 const PRESCHOOL=/мульт|сказк|казк|добр|песен|песень|танц|детск|дзіцяч|учим|развива|игруш|зоопарк|ферм/i;
 const SCHOOL=/школ|урок|физик|хими|истор|математик|опыт|наук|почему|географ|биолог/i;
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
-const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк/i;
+const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк|новост|сармат|ракет|пол[её] боя|военн|коммент\.фм/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.19";
+const APP_VERSION="1.0.20";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
 let state={dob:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0};
@@ -387,9 +387,18 @@ function tagList(){
   return String(state.tags||"").split(/[,;\n]+/).map(function(s){ return s.trim(); }).filter(function(s){ return s.length>1 && s.length<80; }).slice(0,8);
 }
 function tagMode(){ return tagList().length>0; }
+function titleHits(title, needles){
+  const t=String(title||"").toLowerCase().replace(/ё/g,"е");
+  return needles.some(function(raw){
+    const words=String(raw||"").toLowerCase().replace(/ё/g,"е").split(/[^a-zа-я0-9]+/i).filter(function(w){ return w.length>2; });
+    if(!words.length) return false;
+    return words.every(function(w){ return t.indexOf(w)>=0; });
+  });
+}
 function keepVideo(v, age){
   if(!v) return false;
-  return tagMode() ? true : allowed(v, age);
+  if(tagMode()) return titleHits(v.title, tagList());
+  return allowed(v, age);
 }
 function saveTags(raw){
   state.tags=String(raw||"").split(/[,;\n]+/).map(function(s){ return s.trim(); }).filter(function(s){ return s.length>1 && s.length<80; }).slice(0,8).join(", ");
