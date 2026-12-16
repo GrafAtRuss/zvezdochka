@@ -27,6 +27,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.appcompat.app.AppCompatActivity
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -300,7 +302,7 @@ class MainActivity : AppCompatActivity() {
             .appendQueryParameter("code_challenge_method", "S256")
             .appendQueryParameter("lang_id", "0")
             .build()
-        openBrowser(uri) { toast("Нет браузера для входа VK") }
+        openCustomTab(uri) { toast("Нет браузера для входа VK") }
     }
 
     private fun startYtBrowser() {
@@ -319,16 +321,26 @@ class MainActivity : AppCompatActivity() {
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter("code_challenge_method", "S256")
             .appendQueryParameter("state", state)
-            .appendQueryParameter("prompt", "select_account")
             .build()
-        openBrowser(uri) { startYtDevice() }
+        if (!openCustomTab(uri) { }) startYtDevice()
     }
 
-    private fun openBrowser(uri: Uri, fallback: () -> Unit) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, uri))
+    private fun openCustomTab(uri: Uri, fallback: () -> Unit): Boolean {
+        return try {
+            val tabs = CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                .build()
+            val chrome = CustomTabsClient.getPackageName(
+                this,
+                listOf("com.android.chrome", "com.chrome.beta", "com.google.android.apps.chrome")
+            )
+            if (chrome != null) tabs.intent.setPackage(chrome)
+            tabs.launchUrl(this, uri)
+            true
         } catch (_: Exception) {
             fallback()
+            false
         }
     }
 
