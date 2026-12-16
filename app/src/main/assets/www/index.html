@@ -78,7 +78,7 @@
   @media (orientation: landscape) {
     h1 { font-size: clamp(24px, 5vh, 36px); }
     .card b { font-size: 15px; }
-    .deck-title { font-size: clamp(14px, 4.2vh, 18px); -webkit-line-clamp: 1; margin-top: 4px; }
+    .deck-title { font-size: clamp(14px, 3.4vmin, 22px); -webkit-line-clamp: 2; }
     .deck-pill, .deck-back, .deck-time { font-size: 13px; }
     .deck-back { min-height: 36px; padding: 0 12px; }
     .deck-ico, .deck-play, .deck-skip { width: 44px; height: 44px; }
@@ -88,8 +88,8 @@
   }
   @media (orientation: portrait) {
     h1 { font-size: clamp(32px, 4.6vh, 52px); }
-    .card b { font-size: 18px; }
-    .deck-title { font-size: clamp(22px, 3vh, 34px); -webkit-line-clamp: 3; }
+    .card b { font-size: 16px; }
+    .deck-title { font-size: clamp(16px, 4.2vmin, 26px); -webkit-line-clamp: 2; }
     .deck-pill, .deck-back { font-size: 16px; }
     .deck-time { font-size: 16px; }
     .deck-ico, .deck-play, .deck-skip { width: 64px; height: 64px; }
@@ -160,7 +160,7 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.17";
+const APP_VERSION="1.0.18";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
 let state={dob:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0};
@@ -453,7 +453,7 @@ async function youtube(q, key, age, relax){
     return (details.items||[]).map(item=>{
       if(item.status&&item.status.embeddable===false) return null;
       if(item.contentDetails&&item.contentDetails.contentRating&&item.contentDetails.contentRating.ytRating==="ytAgeRestricted") return null;
-      if(!(item.status&&item.status.madeForKids)) return null;
+      if(!relax && !(item.status&&item.status.madeForKids)) return null;
       const sn=item.snippet||{};
       const judged=classify(sn.title||"", sn.description||"", false, 0, 0);
       if(!judged) return null;
@@ -641,21 +641,38 @@ async function load(q){
     jobs.push(vkWeb(query, age, byTag));
     jobs.push(ytWeb(query, age, byTag));
   });
+  if(byTag){
+    const needles=queries.map(function(s){ return s.toLowerCase(); });
+    const pool=["/movie/cartoons","/movie/childrens","/movie/by"].reduce(function(acc, path){ return acc.concat(smotrimList(path)); }, []);
+    jobs.push(Promise.resolve(pool.filter(function(v){ return needles.some(function(n){ return String(v.title||"").toLowerCase().indexOf(n)>=0; }); })));
+  }
   if(!typed && !byTag && (section.id==="all" || section.id==="belarus")){
     jobs.push(rutube("https://rutube.ru/api/search/video/?query="+encodeURIComponent("беларускія мультфільмы казкі для дзяцей")+"&page=1"));
   }
   if(!byTag) smotrimPaths(section, typed, age).forEach(path=>jobs.push(Promise.resolve(smotrimList(path))));
   const parts=await Promise.all(jobs);
   const seen=new Set();
-  state.videos=[];
+  const bags={};
+  const order=[];
   parts.flat().forEach(v=>{
     if(!v || seen.has(v.id) || !keepVideo(v, age)) return;
     seen.add(v.id);
-    if(String(v.id).indexOf("smotrim:")===0) state.videos.unshift(v);
-    else state.videos.push(v);
+    const key=v.source||"?";
+    if(!bags[key]){ bags[key]=[]; order.push(key); }
+    if(bags[key].length<16) bags[key].push(v);
   });
-  state.videos.sort((a,b)=>tasteOf(b)-tasteOf(a));
-  state.videos=state.videos.slice(0,48);
+  const mixed=[];
+  order.forEach(function(key){ bags[key].sort((a,b)=>tasteOf(b)-tasteOf(a)); });
+  let moved=true;
+  while(mixed.length<48 && moved){
+    moved=false;
+    order.forEach(function(key){
+      if(mixed.length>=48) return;
+      const item=bags[key].shift();
+      if(item){ mixed.push(item); moved=true; }
+    });
+  }
+  state.videos=mixed;
 }
 function paintSkin(){
   const age=state.dob?ageMonths(state.dob):8;
@@ -842,6 +859,29 @@ function frameCmd(func, args){
   if(!frame || !frame.contentWindow) return;
   try { frame.contentWindow.postMessage(JSON.stringify({event:"command", func:func, args:args==null?"":args}), "*"); } catch(e) {}
 }
+function fitPlayerText(){
+  const title=$("ptitle");
+  if(!title || !title.textContent) return;
+  const portrait=window.matchMedia("(orientation: portrait)").matches;
+  const lines=portrait?2:1;
+  const family=getComputedStyle(title).fontFamily||"Georgia, serif";
+  const canvas=fitPlayerText.canvas||(fitPlayerText.canvas=document.createElement("canvas").getContext("2d"));
+  const width=Math.max(140, title.clientWidth||Math.round(window.innerWidth*0.62));
+  let size=portrait?Math.round(Math.min(window.innerWidth, 520)/16):Math.round(Math.min(window.innerHeight, 420)/26);
+  size=Math.max(portrait?16:13, Math.min(size, portrait?24:18));
+  const min=portrait?13:12;
+  const text=title.textContent;
+  while(size>min){
+    canvas.font="700 "+size+"px "+family;
+    if(canvas.measureText(text).width<=width*lines*0.92) break;
+    size-=1;
+  }
+  title.style.fontSize=size+"px";
+  title.style.display="-webkit-box";
+  title.style.webkitBoxOrient="vertical";
+  title.style.webkitLineClamp=String(lines);
+  title.style.overflow="hidden";
+}
 function openVideo(v, why){
   if(!v) return;
   if(state.current && state.current.id!==v.id) settle("close");
@@ -860,10 +900,12 @@ function openVideo(v, why){
   $("close").textContent=state.lang==="be"?"Назад":"Назад";
   $("pkick").textContent=v.source||"";
   $("ptitle").textContent=v.title;
+  fitPlayerText();
   paintDeck();
   showDeck();
   $("frame").src=playUrl(v);
   $("player").style.display="block";
+  fitPlayerText();
   clearInterval(state.timer);
   enterNativeFull();
   $("frame").onload=function(){
@@ -950,6 +992,7 @@ $("track").onclick=function(ev){
   showDeck();
 };
 $("wake").onclick=function(){ showDeck(); };
+window.addEventListener("resize", function(){ if(state.current) fitPlayerText(); });
 window.addEventListener("message", e=>{
   const frame=$("frame");
   if(!frame || e.source!==frame.contentWindow) return;
