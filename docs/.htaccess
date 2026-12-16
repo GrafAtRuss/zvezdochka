@@ -1,0 +1,3 @@
+<IfModule mod_setenvif.c>
+SetEnvIf Request_URI "\\.html$" no-gzip dont-vary
+</IfModule>
