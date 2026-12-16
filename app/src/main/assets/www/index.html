@@ -61,26 +61,40 @@
   .deck-top, .deck-bar { pointer-events:none; }
   .deck-top button, .deck-bar button, .deck-track { pointer-events:auto; }
   .deck.hide button, .deck.hide .deck-track { pointer-events:none; }
-  .deck-top { display:flex; gap:12px; align-items:flex-start; padding:16px 16px 56px; background:linear-gradient(to bottom, rgba(16,10,8,.86), rgba(16,10,8,0)); }
-  .deck-back { pointer-events:auto; border:1px solid rgba(255,255,255,.7); background:rgba(16,10,8,.45); color:#fff; border-radius:999px; min-height:48px; padding:0 18px; font-weight:800; }
+  .deck-top { display:flex; gap:12px; align-items:flex-start; padding:12px 12px 40px; background:linear-gradient(to bottom, #120c0a 0 56px, rgba(18,12,10,0) 100%); }
+  .deck-back { pointer-events:auto; border:0; background:var(--p); color:var(--on); border-radius:999px; min-height:44px; padding:0 16px; font-weight:800; font-size:16px; }
   .deck-copy { flex:1; min-width:0; }
-  .deck-pill { display:inline-block; background:var(--p); color:var(--on); border-radius:999px; padding:4px 12px; font-size:13px; font-weight:800; }
-  .deck-title { display:block; margin-top:8px; font-family:Georgia, "Times New Roman", serif; font-size:clamp(20px, 3vw, 32px); line-height:1.15; text-shadow:0 1px 2px rgba(0,0,0,.45); }
-  .deck-ico, .deck-play, .deck-skip { width:64px; height:64px; border-radius:50%; border:0; background:var(--p); color:var(--on); flex:none; position:relative; }
-  .deck-bar { display:flex; align-items:center; gap:12px; padding:48px 16px calc(16px + env(safe-area-inset-bottom)); background:linear-gradient(to top, rgba(16,10,8,.9), rgba(16,10,8,0)); }
-  .deck-play i { display:inline-block; width:16px; height:18px; background:linear-gradient(var(--on), var(--on)) left/5px 100% no-repeat, linear-gradient(var(--on), var(--on)) right/5px 100% no-repeat; }
-  .deck.paused .deck-play i { width:0; height:0; background:none; border-style:solid; border-width:10px 0 10px 16px; border-color:transparent transparent transparent var(--on); }
-  .deck-skip:before, .deck-skip:after { content:""; position:absolute; top:50%; }
-  .deck-skip:before { left:16px; margin-top:-8px; border-style:solid; border-width:8px 10px 8px 0; border-color:transparent var(--on) transparent transparent; }
-  .deck-skip:after { left:30px; margin-top:-8px; border-style:solid; border-width:8px 0 8px 12px; border-color:transparent transparent transparent var(--on); }
-  .deck-skip.next:before { left:auto; right:30px; border-width:8px 0 8px 12px; border-color:transparent transparent transparent var(--on); }
-  .deck-skip.next:after { left:auto; right:16px; border-width:8px 12px 8px 0; border-color:transparent var(--on) transparent transparent; }
-  .deck-ico:before, .deck-ico:after { content:""; position:absolute; width:14px; height:14px; border:3px solid var(--on); }
-  .deck-ico:before { left:16px; top:16px; border-right:0; border-bottom:0; }
-  .deck-ico:after { right:16px; bottom:16px; border-left:0; border-top:0; }
-  .deck-track { flex:1; height:12px; border-radius:99px; background:rgba(255,255,255,.35); }
+  .deck-pill { display:inline-block; background:var(--p); color:var(--on); border-radius:999px; padding:3px 10px; font-size:13px; font-weight:800; }
+  .deck-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; margin-top:6px; font-family:Georgia, "Times New Roman", serif; font-size:clamp(18px, 3.2vh, 28px); line-height:1.15; text-shadow:0 1px 2px rgba(0,0,0,.45); }
+  .deck-ico, .deck-play, .deck-skip { width:56px; height:56px; border-radius:50%; border:0; background:var(--p); color:var(--on); flex:none; display:flex; align-items:center; justify-content:center; padding:0; }
+  .deck-ico svg, .deck-play svg, .deck-skip svg { width:26px; height:26px; fill:var(--on); display:block; }
+  .deck-play .ico-play { display:none; }
+  .deck.paused .deck-play .ico-pause { display:none; }
+  .deck.paused .deck-play .ico-play { display:block; }
+  .deck-bar { display:flex; align-items:center; gap:10px; padding:36px 12px calc(12px + env(safe-area-inset-bottom)); background:linear-gradient(to top, #120c0a 0 64px, rgba(18,12,10,0) 100%); }
+  .deck-track { flex:1; height:10px; border-radius:99px; background:rgba(255,255,255,.35); }
   .deck-track b { display:block; height:100%; width:0; border-radius:99px; background:var(--p); }
-  .deck-time { min-width:96px; text-align:right; font-weight:800; font-size:16px; }
+  .deck-time { min-width:88px; text-align:right; font-weight:800; font-size:15px; }
+  @media (orientation: landscape) {
+    h1 { font-size: clamp(24px, 5vh, 36px); }
+    .card b { font-size: 15px; }
+    .deck-title { font-size: clamp(14px, 4.2vh, 18px); -webkit-line-clamp: 1; margin-top: 4px; }
+    .deck-pill, .deck-back, .deck-time { font-size: 13px; }
+    .deck-back { min-height: 36px; padding: 0 12px; }
+    .deck-ico, .deck-play, .deck-skip { width: 44px; height: 44px; }
+    .deck-ico svg, .deck-play svg, .deck-skip svg { width: 20px; height: 20px; }
+    .deck-top { padding: 8px 10px 24px; background: linear-gradient(to bottom, #120c0a 0 40px, rgba(18,12,10,0) 100%); }
+    .deck-bar { gap: 8px; padding: 20px 10px calc(8px + env(safe-area-inset-bottom)); }
+  }
+  @media (orientation: portrait) {
+    h1 { font-size: clamp(32px, 4.6vh, 52px); }
+    .card b { font-size: 18px; }
+    .deck-title { font-size: clamp(22px, 3vh, 34px); -webkit-line-clamp: 3; }
+    .deck-pill, .deck-back { font-size: 16px; }
+    .deck-time { font-size: 16px; }
+    .deck-ico, .deck-play, .deck-skip { width: 64px; height: 64px; }
+    .deck-ico svg, .deck-play svg, .deck-skip svg { width: 30px; height: 30px; }
+  }
   #stay { width:100%; min-height:56px; border-radius:999px; margin-top:10px; }
   #sheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:flex-end; justify-content:center; z-index:6; }
   #sheet .box { background:var(--s); color:var(--fg); width:min(640px,100%); border-radius:24px 24px 0 0; padding:20px 16px calc(16px + env(safe-area-inset-bottom)); margin:0; max-height:92vh; overflow:auto; }
@@ -126,14 +140,14 @@
           <span class="deck-pill" id="pkick"></span>
           <span class="deck-title" id="ptitle"></span>
         </div>
-        <button class="deck-ico" id="full" type="button" aria-label="На весь экран"></button>
+        <button class="deck-ico" id="full" type="button" aria-label="На весь экран"><svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3zm10-5h5v5h-2V6h-3zM6 15v3h3v2H4v-5zm12 3v-3h2v5h-5v-2z"/></svg></button>
       </div>
       <div class="deck-bar">
-        <button class="deck-skip" id="prev" type="button" aria-label="Предыдущий"></button>
-        <button class="deck-play" id="play" type="button" aria-label="Пауза"><i></i></button>
+        <button class="deck-skip" id="prev" type="button" aria-label="Предыдущий"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+        <button class="deck-play" id="play" type="button" aria-label="Пауза"><svg class="ico-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg><svg class="ico-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
         <div class="deck-track" id="track"><b id="fill"></b></div>
         <span class="deck-time" id="ptime">0:00</span>
-        <button class="deck-skip next" id="nextbtn" type="button" aria-label="Следующий"></button>
+        <button class="deck-skip next" id="nextbtn" type="button" aria-label="Следующий"><svg viewBox="0 0 24 24"><path d="M6 6v12l8.5-6zM16 6h2v12h-2z"/></svg></button>
       </div>
     </div>
   </div>
@@ -146,7 +160,7 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.16";
+const APP_VERSION="1.0.17";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
 let state={dob:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0};
