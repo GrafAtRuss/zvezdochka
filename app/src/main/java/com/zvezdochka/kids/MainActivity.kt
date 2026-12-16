@@ -667,16 +667,35 @@ class MainActivity : AppCompatActivity() {
     private fun vkCatalog(query: String): String {
         val token = synchronized(this) { vkAnonymToken() }
         if (token.isBlank()) return "[]"
-        val page = "https://vkvideo.ru/?q=" + URLEncoder.encode(query, "UTF-8")
-        val url = "https://api.vkvideo.ru/method/catalog.getVideo?need_blocks=1&v=5.282&client_id=52461373&lang=ru&url=" +
-            URLEncoder.encode(page, "UTF-8") + "&access_token=" + URLEncoder.encode(token, "UTF-8")
+        val url = "https://api.vk.com/method/catalog.getVideoSearch?adult=0&count=15&v=5.199&q=" +
+            URLEncoder.encode(query, "UTF-8") + "&access_token=" + URLEncoder.encode(token, "UTF-8")
         val response = http.newCall(
             Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").header("Accept-Language", "ru").build()
         ).execute()
         val text = response.use { it.body?.string().orEmpty() }
+        val rows = JSONObject(text).optJSONObject("response")?.optJSONArray("catalog_videos") ?: return "[]"
         val out = JSONArray()
         val seen = HashSet<String>()
-        walkVk(out, seen, JSONObject(text), query)
+        for (i in 0 until rows.length()) {
+            if (out.length() >= 12) break
+            val video = rows.optJSONObject(i)?.optJSONObject("video") ?: continue
+            if (video.optString("type") == "live") continue
+            if (video.optInt("content_restricted") != 0) continue
+            val title = video.optString("title")
+            if (!titleMatches(title, query)) continue
+            val owner = video.optLong("owner_id")
+            val id = video.optLong("id")
+            val key = "${owner}_$id"
+            if (owner == 0L || id <= 0 || !seen.add(key)) continue
+            out.put(
+                JSONObject()
+                    .put("owner", owner)
+                    .put("id", id)
+                    .put("title", title)
+                    .put("thumbnail", vkThumb(video.optJSONArray("image")))
+                    .put("duration", video.optInt("duration"))
+            )
+        }
         return out.toString()
     }
 
