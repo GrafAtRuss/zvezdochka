@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.annotation.SuppressLint
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -189,6 +190,31 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun finishApp() {
             runOnUiThread { finish() }
+        }
+
+        @JavascriptInterface
+        fun setImmersive(on: Boolean) {
+            runOnUiThread {
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    val controller = window.insetsController ?: return@runOnUiThread
+                    if (on) {
+                        controller.hide(android.view.WindowInsets.Type.systemBars())
+                        controller.systemBarsBehavior =
+                            android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    } else {
+                        controller.show(android.view.WindowInsets.Type.systemBars())
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    window.decorView.systemUiVisibility = if (on) {
+                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                            View.SYSTEM_UI_FLAG_FULLSCREEN or
+                            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    } else {
+                        View.SYSTEM_UI_FLAG_VISIBLE
+                    }
+                }
+            }
         }
 
         @JavascriptInterface
