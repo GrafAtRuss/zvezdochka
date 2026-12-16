@@ -196,7 +196,13 @@ class MainActivity : AppCompatActivity() {
                 web.evaluateJavascript("window.zvezdaBack&&window.zvezdaBack()") { }
             }
         })
-        web.loadUrl("file:///android_asset/www/index.html")
+        web.loadDataWithBaseURL(
+            "https://xn----8sbgknpmsdm.xn--p1ai/zvezdochka/",
+            assets.open("www/index.html").bufferedReader(Charsets.UTF_8).use { it.readText() },
+            "text/html",
+            "utf-8",
+            "https://xn----8sbgknpmsdm.xn--p1ai/zvezdochka/"
+        )
         web.requestFocus()
         handleAuthIntent(intent)
     }
