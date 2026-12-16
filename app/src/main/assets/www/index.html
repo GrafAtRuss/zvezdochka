@@ -52,12 +52,18 @@
   .langs { display:flex; gap:8px; margin: 8px 0 4px; }
   .pick { min-height:44px; border-radius:999px; border:1px solid var(--line); background:var(--s); padding:0 16px; font-weight:800; }
   .pick.on { background:var(--p); color:var(--on); border-color:transparent; }
-  #player { position:fixed; inset:0; background:var(--bg); color:var(--fg); display:none; flex-direction:column; z-index:5; }
-  #player .bar { display:flex; align-items:center; gap:8px; padding:10px 12px; background:var(--s); border-bottom:1px solid var(--line); }
-  #player .bar .btn { min-height:48px; padding:0 14px; border-radius:16px; flex:none; }
-  #ptitle { flex:1; min-width:0; font-family:Georgia, "Times New Roman", serif; font-size:18px; line-height:1.15; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
-  #player iframe { flex:1; width:100%; min-height:0; border:0; background:#000; }
-  #next { position:absolute; left:12px; right:12px; bottom:12px; background:var(--s); color:var(--fg); text-align:center; padding:18px 16px; border-radius:28px; border:1px solid var(--line); }
+  #player { position:fixed; inset:0; background:var(--bg); color:var(--fg); display:none; flex-direction:column; z-index:5; padding:12px; }
+  #player .pbar { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+  #player .back { background:transparent; border:1px solid var(--line); color:var(--fg); border-radius:999px; padding:10px 18px; min-height:48px; font-weight:700; }
+  #player .fsbar { margin-left:auto; border:2px solid var(--p); color:var(--p); background:var(--s); border-radius:14px; padding:10px 16px; min-height:48px; font-weight:800; }
+  #player .kicker { color:var(--p); font-weight:700; font-size:13px; letter-spacing:.04em; }
+  #ptitle { font-family:Georgia, "Times New Roman", serif; font-size:20px; line-height:1.15; }
+  #player .stage { position:relative; flex:1; min-height:0; background:#10080a; border-radius:18px; overflow:hidden; box-shadow:inset 0 0 0 1px var(--line); }
+  #player .stage iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; }
+  #player.fs { padding:0; background:#000; }
+  #player.fs .pbar { display:none; }
+  #player.fs .stage { border-radius:0; box-shadow:none; }
+  #next { display:none; }
   #stay { width:100%; min-height:56px; border-radius:999px; margin-top:10px; }
   #sheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:flex-end; justify-content:center; z-index:6; }
   #sheet .box { background:var(--s); color:var(--fg); width:min(640px,100%); border-radius:24px 24px 0 0; padding:20px 16px calc(16px + env(safe-area-inset-bottom)); margin:0; max-height:92vh; overflow:auto; }
@@ -93,18 +99,18 @@
 <div class="snow" id="snow"></div>
 <div id="app" class="wrap"></div>
 <div id="player">
-  <div class="bar">
-    <button class="btn ghost" id="close" type="button">Закрыть</button>
-    <b id="ptitle"></b>
-    <button class="btn" id="prev" type="button">Назад</button>
-    <button class="btn" id="nextbtn" type="button">Дальше</button>
-    <button class="btn" id="full" type="button">Экран</button>
+  <div class="pbar">
+    <button class="back" id="close" type="button">Назад</button>
+    <div>
+      <div class="kicker" id="pkick"></div>
+      <div id="ptitle"></div>
+    </div>
+    <button class="fsbar" id="full" type="button">На весь экран</button>
   </div>
-  <iframe id="frame" title="Плеер" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
-  <div id="next" hidden>
-    <div id="ntext"></div>
-    <button class="btn" id="stay" type="button">Оставить это</button>
+  <div class="stage">
+    <iframe id="frame" title="Плеер" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
   </div>
+  <div id="next" hidden></div>
 </div>
 <div id="sheet"><div class="box" id="sheetbox"></div></div>
 <script>
@@ -114,7 +120,7 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.14";
+const APP_VERSION="1.0.15";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
 let state={dob:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:""};
@@ -443,14 +449,20 @@ function playUrl(v){
 }
 function enterNativeFull(){
   const el=$("player");
+  el.classList.add("fs");
   const ask=el.requestFullscreen||el.webkitRequestFullscreen;
-  if(ask && !document.fullscreenElement){
+  if(ask && document.fullscreenElement!==el){
     try {
       const pending=ask.call(el);
       if(pending && pending.catch) pending.catch(function(){});
     } catch(e) {}
   }
   try { if(window.AndroidBridge && AndroidBridge.setImmersive) AndroidBridge.setImmersive(true); } catch(e) {}
+}
+function leaveNativeFull(){
+  $("player").classList.remove("fs");
+  if(document.fullscreenElement){ try { document.exitFullscreen(); } catch(e) {} }
+  try { if(window.AndroidBridge && AndroidBridge.setImmersive) AndroidBridge.setImmersive(false); } catch(e) {}
 }
 function shelfNeighbor(dir){
   if(!state.current) return null;
@@ -615,7 +627,7 @@ function paintSkin(){
   document.body.dataset.holiday=holiday();
   const close=$("close");
   const stay=$("stay");
-  if(close) close.textContent=t("close");
+  if(close) close.textContent=state.lang==="be"?"Назад":"Назад";
   if(stay) stay.textContent=t("stay");
   const snow=$("snow");
   if(holiday()==="newyear" && !snow.childElementCount){
@@ -782,10 +794,9 @@ function openVideo(v, why){
   state.pending=null;
   if(why==="pick") bump(v, 1, false);
   clearPreviews();
-  $("close").textContent=t("close");
-  $("prev").textContent=state.lang==="be"?"Назад":"Назад";
-  $("nextbtn").textContent=state.lang==="be"?"Далей":"Дальше";
-  $("full").textContent=state.lang==="be"?"Экран":"Экран";
+  $("close").textContent=state.lang==="be"?"Назад":"Назад";
+  $("full").textContent=state.lang==="be"?"На ўвесь экран":"На весь экран";
+  $("pkick").textContent=v.source||"";
   $("ptitle").textContent=v.title;
   $("frame").src=playUrl(v);
   $("player").style.display="flex";
@@ -806,11 +817,10 @@ function openVideo(v, why){
   },1000);
 }
 function beginNext(){
-  if(state.held || state.count!==null || !state.current) return;
+  if(state.held || !state.current || state.count!==null) return;
   state.pending=shelfNeighbor(1) || pickNext(state.current, state.videos);
-  state.count=4;
-  $("next").hidden=false;
-  tick();
+  state.count=0;
+  playNext();
 }
 function tick(){
   if(state.count===null || !state.current || state.held) return;
@@ -840,22 +850,14 @@ function closePlayer(){
   state.current=null; state.count=null; state.pending=null;
   $("frame").src="about:blank";
   $("player").style.display="none";
+  $("player").classList.remove("fs");
   $("next").hidden=true;
-  if(document.fullscreenElement){ try { document.exitFullscreen(); } catch(e) {} }
-  try { if(window.AndroidBridge && AndroidBridge.setImmersive) AndroidBridge.setImmersive(false); } catch(e) {}
+  leaveNativeFull();
 }
 $("close").onclick=closePlayer;
-$("prev").onclick=function(){ const n=shelfNeighbor(-1); if(n) openVideo(n, "pick"); };
-$("nextbtn").onclick=function(){ state.held=false; state.count=null; $("next").hidden=true; playNext(); };
 $("full").onclick=function(){
-  if(document.fullscreenElement){ document.exitFullscreen(); return; }
-  enterNativeFull();
-};
-$("stay").onclick=()=>{
-  state.held=true;
-  state.count=null;
-  $("next").hidden=true;
-  if(state.current) bump(state.current, 2, false);
+  if($("player").classList.contains("fs")) leaveNativeFull();
+  else enterNativeFull();
 };
 window.addEventListener("message", e=>{
   const frame=$("frame");
