@@ -306,23 +306,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startYtBrowser() {
-        val (verifier, challenge) = pkce()
-        val state = randomToken()
-        getSharedPreferences("zvezda", MODE_PRIVATE).edit()
-            .putString("yt_verifier", verifier)
-            .putString("yt_state", state)
-            .putString("yt_client", "android")
-            .apply()
-        val uri = Uri.parse("https://accounts.google.com/o/oauth2/v2/auth").buildUpon()
-            .appendQueryParameter("client_id", YT_ANDROID)
-            .appendQueryParameter("redirect_uri", YT_REDIRECT)
-            .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("scope", YT_SCOPE)
-            .appendQueryParameter("code_challenge", challenge)
-            .appendQueryParameter("code_challenge_method", "S256")
-            .appendQueryParameter("state", state)
-            .build()
-        if (!openCustomTab(uri) { }) startYtDevice()
+        startYtDevice()
     }
 
     private fun openCustomTab(uri: Uri, fallback: () -> Unit): Boolean {

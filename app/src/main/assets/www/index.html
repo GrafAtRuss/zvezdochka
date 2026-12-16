@@ -53,11 +53,11 @@
   .pick { min-height:44px; border-radius:999px; border:1px solid var(--line); background:var(--s); padding:0 16px; font-weight:800; }
   .pick.on { background:var(--p); color:var(--on); border-color:transparent; }
   #player { position:fixed; inset:0; background:var(--bg); color:var(--fg); display:none; flex-direction:column; z-index:5; }
-  #player .bar { display:flex; align-items:center; gap:10px; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); background:var(--s); }
-  #player .round { width:64px; height:64px; border-radius:50%; border:0; background:var(--p); color:var(--on); font-size:32px; font-weight:900; flex:none; line-height:1; }
-  #ptitle { flex:1; font-size:16px; line-height:1.2; min-width:0; }
+  #player .bar { display:flex; align-items:center; gap:8px; padding:10px 12px; background:var(--s); border-bottom:1px solid var(--line); }
+  #player .bar .btn { min-height:48px; padding:0 14px; border-radius:16px; flex:none; }
+  #ptitle { flex:1; min-width:0; font-family:Georgia, "Times New Roman", serif; font-size:18px; line-height:1.15; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
   #player iframe { flex:1; width:100%; min-height:0; border:0; background:#000; }
-  #next { position:absolute; left:12px; right:12px; bottom:12px; background:#fff8ee; color:#24170f; text-align:center; padding:18px 16px; border-radius:28px; }
+  #next { position:absolute; left:12px; right:12px; bottom:12px; background:var(--s); color:var(--fg); text-align:center; padding:18px 16px; border-radius:28px; border:1px solid var(--line); }
   #stay { width:100%; min-height:56px; border-radius:999px; margin-top:10px; }
   #sheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:flex-end; justify-content:center; z-index:6; }
   #sheet .box { background:var(--s); color:var(--fg); width:min(640px,100%); border-radius:24px 24px 0 0; padding:20px 16px calc(16px + env(safe-area-inset-bottom)); margin:0; max-height:92vh; overflow:auto; }
@@ -93,14 +93,14 @@
 <div class="snow" id="snow"></div>
 <div id="app" class="wrap"></div>
 <div id="player">
-  <iframe id="frame" title="Плеер" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
   <div class="bar">
-    <button class="round" id="prev" type="button" aria-label="Предыдущий">‹</button>
+    <button class="btn ghost" id="close" type="button">Закрыть</button>
     <b id="ptitle"></b>
-    <button class="round" id="full" type="button" aria-label="На весь экран">⛶</button>
-    <button class="round" id="nextbtn" type="button" aria-label="Следующий">›</button>
-    <button class="round" id="close" type="button" aria-label="Закрыть">×</button>
+    <button class="btn" id="prev" type="button">Назад</button>
+    <button class="btn" id="nextbtn" type="button">Дальше</button>
+    <button class="btn" id="full" type="button">Экран</button>
   </div>
+  <iframe id="frame" title="Плеер" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
   <div id="next" hidden>
     <div id="ntext"></div>
     <button class="btn" id="stay" type="button">Оставить это</button>
@@ -114,7 +114,7 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.13";
+const APP_VERSION="1.0.14";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
 let state={dob:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:""};
@@ -417,12 +417,28 @@ async function youtube(q, key, age, relax){
     }).filter(Boolean);
   } catch(e){ return []; }
 }
+function nativePlaylist(v){
+  if(!v || String(v.id||"").indexOf("youtube:")!==0) return "";
+  const ids=[];
+  state.videos.forEach(function(item){
+    if(!item || item.id===v.id || String(item.id).indexOf("youtube:")!==0) return;
+    const id=String(item.id).slice(8);
+    if(id && ids.indexOf(id)<0) ids.push(id);
+  });
+  return ids.slice(0, 12).join(",");
+}
 function playUrl(v){
   let e=String(v&&v.embed||"");
   e=e.replace("https://www.youtube-nocookie.com/embed/","https://www.youtube.com/embed/");
   e=e.replace(/[&?]playlist=[^&]*/g,"");
+  e=e.replace(/[&?]controls=0(?:&|$)/g,"");
   if(!/[?&]autoplay=1(?:&|$)/.test(e)) e+=(e.includes("?")?"&":"?")+"autoplay=1";
-  if(e.includes("youtube.com/embed/") && !/[?&]controls=0(?:&|$)/.test(e)) e+="&controls=0&fs=0&disablekb=1&modestbranding=1";
+  if(e.includes("youtube.com/embed/")){
+    if(!/[?&]playsinline=1(?:&|$)/.test(e)) e+="&playsinline=1";
+    if(!/[?&]controls=1(?:&|$)/.test(e)) e+="&controls=1&fs=1&modestbranding=1";
+    const list=nativePlaylist(v);
+    if(list) e+="&playlist="+encodeURIComponent(list);
+  }
   return e;
 }
 function enterNativeFull(){
@@ -443,7 +459,7 @@ function shelfNeighbor(dir){
   return state.videos[i+dir]||null;
 }
 function previewUrl(v){
-  let e=playUrl(v);
+  let e=playUrl(v).replace(/[&?]playlist=[^&]*/g,"").replace(/[&?]controls=1/g,"");
   if(!/[?&](?:mute|muted)=1(?:&|$)/.test(e)) e+=(e.includes("smotrim.ru")?"&muted=1":"&mute=1");
   if(e.includes("youtube.com/embed/") && !e.includes("controls=0")) e+="&controls=0&start=8";
   return e;
@@ -766,6 +782,10 @@ function openVideo(v, why){
   state.pending=null;
   if(why==="pick") bump(v, 1, false);
   clearPreviews();
+  $("close").textContent=t("close");
+  $("prev").textContent=state.lang==="be"?"Назад":"Назад";
+  $("nextbtn").textContent=state.lang==="be"?"Далей":"Дальше";
+  $("full").textContent=state.lang==="be"?"Экран":"Экран";
   $("ptitle").textContent=v.title;
   $("frame").src=playUrl(v);
   $("player").style.display="flex";
