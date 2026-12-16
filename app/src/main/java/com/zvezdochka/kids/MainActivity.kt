@@ -1,11 +1,19 @@
 package com.zvezdochka.kids
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
-import android.annotation.SuppressLint
 import android.os.Bundle
+import android.util.Base64
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -13,24 +21,43 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
+    private lateinit var root: FrameLayout
+    private var authLayer: FrameLayout? = null
+    private var authPoll = 0
+    private var customView: View? = null
+    private var customCallback: WebChromeClient.CustomViewCallback? = null
+    private var vkAnonym = ""
+    private var vkAnonymUntil = 0L
+    private val smotrimCache = HashMap<String, String>()
 
     private val http = OkHttpClient.Builder()
         .callTimeout(20, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         web = WebView(this)
@@ -38,7 +65,9 @@ class MainActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
-        setContentView(web)
+        root = FrameLayout(this)
+        root.addView(web)
+        setContentView(root)
         web.keepScreenOn = true
         web.isFocusable = true
         web.isFocusableInTouchMode = true
@@ -51,38 +80,65 @@ class MainActivity : AppCompatActivity() {
         web.settings.allowContentAccess = true
         @Suppress("DEPRECATION")
         web.settings.allowUniversalAccessFromFileURLs = true
-        web.webChromeClient = WebChromeClient()
+        web.settings.javaScriptCanOpenWindowsAutomatically = false
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) return
+                if (customView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customCallback = callback
+                web.visibility = View.GONE
+                root.addView(
+                    view,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+                applyImmersive(true)
+            }
+
+            override fun onHideCustomView() {
+                val shown = customView ?: return
+                root.removeView(shown)
+                customView = null
+                web.visibility = View.VISIBLE
+                customCallback?.onCustomViewHidden()
+                customCallback = null
+                applyImmersive(false)
+            }
+        }
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.addJavascriptInterface(StoreBridge(), "AndroidBridge")
         web.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView,
-                request: WebResourceRequest
-            ): Boolean {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
-                return !request.url.toString().startsWith("file:///android_asset/")
+                val url = request.url.toString()
+                val scheme = request.url.scheme?.lowercase(Locale.ROOT) ?: ""
+                if (scheme != "http" && scheme != "https" && scheme != "file" && scheme != "about" && scheme != "blob") {
+                    return true
+                }
+                return !url.startsWith("file:///android_asset/")
             }
 
-            override fun shouldInterceptRequest(
-                view: WebView,
-                request: WebResourceRequest
-            ): WebResourceResponse? {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url.toString()
                 if (isThirdPartyAd(url)) {
                     return WebResourceResponse(
-                        "text/plain",
-                        "utf-8",
-                        200,
-                        "OK",
+                        "text/plain", "utf-8", 200, "OK",
                         mapOf("Access-Control-Allow-Origin" to "*"),
-                        java.io.ByteArrayInputStream(ByteArray(0))
+                        ByteArrayInputStream(ByteArray(0))
                     )
                 }
                 val allowed = url.startsWith("https://rutube.ru/api/") ||
                     url.startsWith("https://www.googleapis.com/youtube/") ||
                     url.startsWith("https://api.vk.com/method/") ||
                     url.startsWith("https://www.youtube.com/generate_204") ||
+                    url.startsWith("https://player-api.smotrim.ru/api/") ||
                     url.startsWith("https://api.github.com/repos/GrafAtRuss/zvezdochka/releases/")
                 if (!allowed || request.method != "GET") return null
                 return try {
@@ -95,12 +151,19 @@ class MainActivity : AppCompatActivity() {
                                 "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
                                     "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
                             )
-                            .header("Referer", "https://rutube.ru/")
+                            .header(
+                                "Referer",
+                                if (url.contains("smotrim.ru")) "https://smotrim.ru/" else "https://rutube.ru/"
+                            )
                             .build()
                     ).execute()
                     val rawType = response.header("Content-Type", "application/json") ?: "application/json"
-                    val rawBody = response.body?.bytes() ?: ByteArray(0)
-                    val payload = if (url.contains("/api/play/options/")) withoutAdvert(rawBody) else rawBody
+                    var payload = response.body?.bytes() ?: ByteArray(0)
+                    payload = when {
+                        url.contains("/api/play/options/") -> withoutAdvert(payload)
+                        url.contains("player-api.smotrim.ru") -> withoutSmotrimAds(payload)
+                        else -> payload
+                    }
                     WebResourceResponse(
                         rawType.substringBefore(";").ifBlank { "application/json" },
                         "utf-8",
@@ -119,39 +182,64 @@ class MainActivity : AppCompatActivity() {
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (customView != null) {
+                    web.webChromeClient?.onHideCustomView()
+                    return
+                }
+                if (authLayer != null) {
+                    authPoll++
+                    closeAuth()
+                    return
+                }
                 web.evaluateJavascript("window.zvezdaBack&&window.zvezdaBack()") { }
             }
         })
         web.loadUrl("file:///android_asset/www/index.html")
         web.requestFocus()
+        handleAuthIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthIntent(intent)
     }
 
     override fun onDestroy() {
-        if (::web.isInitialized) {
-            web.destroy()
-        }
+        if (::root.isInitialized) closeAuth()
+        if (::web.isInitialized) web.destroy()
         super.onDestroy()
     }
 
+    private fun applyImmersive(on: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val controller = window.insetsController ?: return
+            if (on) {
+                controller.hide(WindowInsets.Type.systemBars())
+                controller.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                controller.show(WindowInsets.Type.systemBars())
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (on) {
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            } else {
+                View.SYSTEM_UI_FLAG_VISIBLE
+            }
+        }
+    }
+
     private fun isThirdPartyAd(url: String): Boolean {
-        val host = android.net.Uri.parse(url).host?.lowercase() ?: return false
+        val host = Uri.parse(url).host?.lowercase(Locale.ROOT) ?: return false
         val blocked = listOf(
-            "doubleclick.net",
-            "googlesyndication.com",
-            "googleadservices.com",
-            "adfox.ru",
-            "adfox.yandex.ru",
-            "playoptions.rutube.ru",
-            "yabs.yandex.ru",
-            "an.yandex.ru",
-            "ad.mail.ru",
-            "ads.vk.com",
-            "serving-sys.com",
-            "moatads.com",
-            "adnxs.com",
-            "criteo.com",
-            "taboola.com",
-            "outbrain.com"
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "adfox.ru", "adfox.yandex.ru", "playoptions.rutube.ru", "yabs.yandex.ru",
+            "an.yandex.ru", "ad.mail.ru", "ads.vk.com", "serving-sys.com",
+            "moatads.com", "adnxs.com", "criteo.com", "taboola.com", "outbrain.com"
         )
         if (blocked.any { host == it || host.endsWith(".$it") }) return true
         return url.contains("adfox", ignoreCase = true)
@@ -168,6 +256,636 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             body
         }
+    }
+
+    private fun withoutSmotrimAds(body: ByteArray): ByteArray {
+        val text = body.toString(Charsets.UTF_8)
+        if (!text.contains("\"adverts\"")) return body
+        return try {
+            val obj = JSONObject(text)
+            val data = obj.optJSONObject("data") ?: return body
+            data.put("adverts", JSONArray())
+            obj.toString().toByteArray(Charsets.UTF_8)
+        } catch (_: Exception) {
+            body
+        }
+    }
+
+    private fun showAuth(mode: String) {
+        when (mode) {
+            "vk" -> startVkLogin()
+            "yt" -> if (isTv()) startYtDevice() else startYtBrowser()
+        }
+    }
+
+    private fun isTv(): Boolean {
+        val pm = packageManager
+        return pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) &&
+            !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+    }
+
+    private fun startVkLogin() {
+        val (verifier, challenge) = pkce()
+        val state = randomToken()
+        getSharedPreferences("zvezda", MODE_PRIVATE).edit()
+            .putString("vk_verifier", verifier)
+            .putString("vk_state", state)
+            .apply()
+        val uri = Uri.parse("https://id.vk.ru/authorize").buildUpon()
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("client_id", VK_CLIENT)
+            .appendQueryParameter("redirect_uri", VK_REDIRECT)
+            .appendQueryParameter("state", state)
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "S256")
+            .appendQueryParameter("lang_id", "0")
+            .build()
+        openBrowser(uri) { toast("Нет браузера для входа VK") }
+    }
+
+    private fun startYtBrowser() {
+        val (verifier, challenge) = pkce()
+        val state = randomToken()
+        getSharedPreferences("zvezda", MODE_PRIVATE).edit()
+            .putString("yt_verifier", verifier)
+            .putString("yt_state", state)
+            .putString("yt_client", "android")
+            .apply()
+        val uri = Uri.parse("https://accounts.google.com/o/oauth2/v2/auth").buildUpon()
+            .appendQueryParameter("client_id", YT_ANDROID)
+            .appendQueryParameter("redirect_uri", YT_REDIRECT)
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("scope", YT_SCOPE)
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "S256")
+            .appendQueryParameter("state", state)
+            .appendQueryParameter("prompt", "select_account")
+            .build()
+        openBrowser(uri) { startYtDevice() }
+    }
+
+    private fun openBrowser(uri: Uri, fallback: () -> Unit) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: Exception) {
+            fallback()
+        }
+    }
+
+    private fun startYtDevice() {
+        closeAuth()
+        val generation = ++authPoll
+        Thread {
+            try {
+                val json = JSONObject(
+                    postForm(
+                        "https://oauth2.googleapis.com/device/code",
+                        formBody(mapOf("client_id" to YT_TV, "scope" to YT_SCOPE))
+                    )
+                )
+                val device = json.optString("device_code")
+                val userCode = json.optString("user_code")
+                val interval = json.optInt("interval", 5).coerceAtLeast(5)
+                if (device.isBlank() || userCode.isBlank()) {
+                    toast(json.optString("error_description").ifBlank { "YouTube не выдал код входа" })
+                    return@Thread
+                }
+                getSharedPreferences("zvezda", MODE_PRIVATE).edit().putString("yt_client", "tv").apply()
+                runOnUiThread { showDeviceCode(userCode, generation) }
+                val deadline = System.currentTimeMillis() + json.optInt("expires_in", 600) * 1000L
+                while (authPoll == generation && System.currentTimeMillis() < deadline && !isFinishing) {
+                    Thread.sleep(interval * 1000L)
+                    if (authPoll != generation) return@Thread
+                    val tokenJson = JSONObject(
+                        postForm(
+                            "https://oauth2.googleapis.com/token",
+                            formBody(
+                                mapOf(
+                                    "client_id" to YT_TV,
+                                    "device_code" to device,
+                                    "grant_type" to "urn:ietf:params:oauth:grant-type:device_code"
+                                )
+                            )
+                        )
+                    )
+                    val access = tokenJson.optString("access_token")
+                    if (access.startsWith("ya29.")) {
+                        val refresh = tokenJson.optString("refresh_token")
+                        if (refresh.isNotBlank()) {
+                            getSharedPreferences("zvezda", MODE_PRIVATE).edit()
+                                .putString("yt_refresh", refresh).apply()
+                        }
+                        runOnUiThread { deliverAuth("yt", access) }
+                        return@Thread
+                    }
+                    val err = tokenJson.optString("error")
+                    if (err != "authorization_pending" && err != "slow_down") {
+                        toast(tokenJson.optString("error_description").ifBlank { "Вход YouTube не завершён" })
+                        return@Thread
+                    }
+                }
+            } catch (_: Exception) {
+                toast("Нет связи с YouTube")
+            }
+        }.start()
+    }
+
+    private fun showDeviceCode(code: String, generation: Int) {
+        if (authPoll != generation) return
+        closeAuth()
+        val be = getSharedPreferences("zvezda", MODE_PRIVATE).getString("lang", "ru") == "be"
+        val layer = FrameLayout(this)
+        layer.setBackgroundColor(Color.parseColor("#24170f"))
+        val column = LinearLayout(this)
+        column.orientation = LinearLayout.VERTICAL
+        column.gravity = Gravity.CENTER
+        column.setPadding(48, 48, 48, 48)
+        val title = TextView(this)
+        title.text = if (be) "Уваход YouTube" else "Вход YouTube"
+        title.setTextColor(Color.WHITE)
+        title.textSize = 22f
+        title.gravity = Gravity.CENTER
+        val hint = TextView(this)
+        hint.text = if (be) "Адкрыйце google.com/device і ўвядзіце код" else "Откройте google.com/device и введите код"
+        hint.setTextColor(Color.parseColor("#efe6d4"))
+        hint.textSize = 18f
+        hint.gravity = Gravity.CENTER
+        val big = TextView(this)
+        big.text = code
+        big.setTextColor(Color.parseColor("#d4b483"))
+        big.textSize = 40f
+        big.typeface = Typeface.DEFAULT_BOLD
+        big.gravity = Gravity.CENTER
+        big.setPadding(0, 28, 0, 28)
+        val close = Button(this)
+        close.text = if (be) "Закрыць" else "Закрыть"
+        close.setOnClickListener {
+            authPoll++
+            closeAuth()
+        }
+        column.addView(title)
+        column.addView(hint)
+        column.addView(big)
+        column.addView(close)
+        layer.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.addView(layer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        authLayer = layer
+        close.requestFocus()
+    }
+
+    private fun handleAuthIntent(intent: Intent?) {
+        val data = intent?.data ?: return
+        val scheme = data.scheme ?: return
+        when {
+            scheme == "vk54970441" -> exchangeVk(data)
+            scheme.startsWith("com.googleusercontent.apps.") -> exchangeYt(data)
+        }
+        setIntent(Intent(this, MainActivity::class.java))
+    }
+
+    private fun exchangeVk(data: Uri) {
+        val prefs = getSharedPreferences("zvezda", MODE_PRIVATE)
+        val code = data.getQueryParameter("code").orEmpty()
+        val device = data.getQueryParameter("device_id").orEmpty()
+        val state = data.getQueryParameter("state").orEmpty()
+        val expected = prefs.getString("vk_state", "").orEmpty()
+        val verifier = prefs.getString("vk_verifier", "").orEmpty()
+        if (code.isBlank() || verifier.isBlank() || state != expected) {
+            val err = data.getQueryParameter("error_description") ?: data.getQueryParameter("error")
+            if (!err.isNullOrBlank()) toast(err)
+            return
+        }
+        Thread {
+            try {
+                val fields = linkedMapOf(
+                    "grant_type" to "authorization_code",
+                    "client_id" to VK_CLIENT,
+                    "code_verifier" to verifier,
+                    "device_id" to device,
+                    "code" to code,
+                    "redirect_uri" to VK_REDIRECT,
+                    "state" to state
+                )
+                var raw = postForm("https://id.vk.ru/oauth2/auth", formBody(fields))
+                if (raw.contains("client_secret")) {
+                    fields["client_secret"] = VK_SECRET
+                    raw = postForm("https://id.vk.ru/oauth2/auth", formBody(fields))
+                }
+                val json = JSONObject(raw)
+                val token = json.optString("access_token")
+                if (token.isBlank()) {
+                    toast(json.optString("error_description").ifBlank { "VK не выдал доступ" })
+                    return@Thread
+                }
+                prefs.edit().putString("vk_device", device).putString("vk_refresh", json.optString("refresh_token")).apply()
+                runOnUiThread { deliverAuth("vk", token) }
+            } catch (_: Exception) {
+                toast("Нет связи с VK")
+            }
+        }.start()
+    }
+
+    private fun exchangeYt(data: Uri) {
+        val prefs = getSharedPreferences("zvezda", MODE_PRIVATE)
+        val code = data.getQueryParameter("code").orEmpty()
+        val state = data.getQueryParameter("state").orEmpty()
+        val expected = prefs.getString("yt_state", "").orEmpty()
+        val verifier = prefs.getString("yt_verifier", "").orEmpty()
+        if (code.isBlank() || verifier.isBlank() || state != expected) {
+            val err = data.getQueryParameter("error_description") ?: data.getQueryParameter("error")
+            if (!err.isNullOrBlank()) toast(err)
+            return
+        }
+        Thread {
+            try {
+                val json = JSONObject(
+                    postForm(
+                        "https://oauth2.googleapis.com/token",
+                        formBody(
+                            mapOf(
+                                "client_id" to YT_ANDROID,
+                                "code" to code,
+                                "code_verifier" to verifier,
+                                "grant_type" to "authorization_code",
+                                "redirect_uri" to YT_REDIRECT
+                            )
+                        )
+                    )
+                )
+                val token = json.optString("access_token")
+                if (!token.startsWith("ya29.")) {
+                    toast(json.optString("error_description").ifBlank { "YouTube не выдал доступ" })
+                    return@Thread
+                }
+                val refresh = json.optString("refresh_token")
+                if (refresh.isNotBlank()) prefs.edit().putString("yt_refresh", refresh).apply()
+                runOnUiThread { deliverAuth("yt", token) }
+            } catch (_: Exception) {
+                toast("Нет связи с YouTube")
+            }
+        }.start()
+    }
+
+    private fun pkce(): Pair<String, String> {
+        val verifier = randomToken() + randomToken()
+        val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
+        val challenge = Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return verifier to challenge
+    }
+
+    private fun randomToken(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    }
+
+    private fun formBody(fields: Map<String, String>): String {
+        return fields.entries.joinToString("&") { (k, v) ->
+            URLEncoder.encode(k, "UTF-8") + "=" + URLEncoder.encode(v, "UTF-8")
+        }
+    }
+
+    private fun postForm(url: String, body: String): String {
+        val response = http.newCall(
+            Request.Builder()
+                .url(url)
+                .header("Accept", "application/json")
+                .post(body.toRequestBody("application/x-www-form-urlencoded".toMediaType()))
+                .build()
+        ).execute()
+        return response.use { it.body?.string().orEmpty() }
+    }
+
+    private fun toast(text: String) {
+        val message = text.take(180)
+        runOnUiThread { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
+    }
+
+    private fun deliverAuth(mode: String, value: String) {
+        val prefs = getSharedPreferences("zvezda", MODE_PRIVATE)
+        if (mode == "yt") prefs.edit().putString("ytoauth", value).putString("ytuser", "1").apply()
+        else prefs.edit().putString("vk", value).putString("vkuser", "1").apply()
+        val quoted = JSONObject.quote(value)
+        web.evaluateJavascript("window.zvezdaAuth&&window.zvezdaAuth('$mode',$quoted)", null)
+        closeAuth()
+    }
+
+    private fun closeAuth() {
+        authLayer?.let { root.removeView(it) }
+        authLayer = null
+    }
+
+    private fun youtubeInnertube(query: String): String {
+        val payload = JSONObject()
+            .put(
+                "context",
+                JSONObject().put(
+                    "client",
+                    JSONObject()
+                        .put("clientName", "WEB")
+                        .put("clientVersion", "2.20241212.01.00")
+                        .put("hl", "ru")
+                        .put("gl", "RU")
+                )
+            )
+            .put("query", query)
+            .put("params", "EgIQAQ%3D%3D")
+        val req = Request.Builder()
+            .url("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
+            .header("Content-Type", "application/json")
+            .header("Accept-Language", "ru")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            )
+        CookieManager.getInstance().getCookie("https://www.youtube.com")?.takeIf { it.isNotBlank() }?.let {
+            req.header("Cookie", it)
+        }
+        val response = http.newCall(
+            req.post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+        ).execute()
+        val text = response.use { it.body?.string().orEmpty() }
+        val out = JSONArray()
+        val seen = HashSet<String>()
+        walkYoutube(out, seen, JSONObject(text))
+        return out.toString()
+    }
+
+    private fun walkYoutube(out: JSONArray, seen: HashSet<String>, node: Any?) {
+        if (out.length() >= 12 || node == null) return
+        when (node) {
+            is JSONObject -> {
+                node.optJSONObject("videoRenderer")?.let { video ->
+                    val id = video.optString("videoId")
+                    val title = jsonText(video.optJSONObject("title"))
+                    if (id.length == 11 && title.isNotBlank() && seen.add(id)) {
+                        val length = video.optJSONObject("lengthText")?.optString("simpleText").orEmpty()
+                        out.put(
+                            JSONObject()
+                                .put("id", id)
+                                .put("title", title)
+                                .put("author", jsonText(video.optJSONObject("ownerText")))
+                                .put("thumbnail", "https://i.ytimg.com/vi/$id/hqdefault.jpg")
+                                .put("duration", clockSeconds(length))
+                        )
+                    }
+                }
+                val keys = node.keys()
+                while (keys.hasNext() && out.length() < 12) walkYoutube(out, seen, node.opt(keys.next()))
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    if (out.length() >= 12) break
+                    walkYoutube(out, seen, node.opt(i))
+                }
+            }
+        }
+    }
+
+    private fun jsonText(obj: JSONObject?): String {
+        if (obj == null) return ""
+        val simple = obj.optString("simpleText")
+        if (simple.isNotBlank()) return simple
+        val runs = obj.optJSONArray("runs") ?: return ""
+        val sb = StringBuilder()
+        for (i in 0 until runs.length()) sb.append(runs.optJSONObject(i)?.optString("text").orEmpty())
+        return sb.toString()
+    }
+
+    private fun clockSeconds(text: String): Int {
+        val parts = text.split(":").mapNotNull { it.toIntOrNull() }
+        return when (parts.size) {
+            1 -> parts[0]
+            2 -> parts[0] * 60 + parts[1]
+            3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+            else -> 0
+        }
+    }
+
+    private fun vkCatalog(query: String): String {
+        val token = synchronized(this) { vkAnonymToken() }
+        if (token.isBlank()) return "[]"
+        val page = "https://vkvideo.ru/?q=" + URLEncoder.encode(query, "UTF-8")
+        val url = "https://api.vkvideo.ru/method/catalog.getVideo?need_blocks=1&v=5.282&client_id=52461373&lang=ru&url=" +
+            URLEncoder.encode(page, "UTF-8") + "&access_token=" + URLEncoder.encode(token, "UTF-8")
+        val response = http.newCall(
+            Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").header("Accept-Language", "ru").build()
+        ).execute()
+        val text = response.use { it.body?.string().orEmpty() }
+        val out = JSONArray()
+        val seen = HashSet<String>()
+        walkVk(out, seen, JSONObject(text))
+        return out.toString()
+    }
+
+    private fun walkVk(out: JSONArray, seen: HashSet<String>, node: Any?) {
+        if (out.length() >= 12 || node == null) return
+        when (node) {
+            is JSONObject -> {
+                val title = node.optString("title")
+                val type = node.optString("type")
+                if (node.has("owner_id") && node.has("image") && title.isNotBlank() && type != "short_video" && node.optInt("content_restricted") == 0) {
+                    val owner = node.optLong("owner_id")
+                    val id = node.optLong("id")
+                    val key = "${owner}_$id"
+                    if (owner != 0L && id > 0 && seen.add(key)) {
+                        out.put(
+                            JSONObject()
+                                .put("owner", owner)
+                                .put("id", id)
+                                .put("title", title)
+                                .put("thumbnail", vkThumb(node.optJSONArray("image")))
+                                .put("duration", node.optInt("duration"))
+                        )
+                    }
+                }
+                val keys = node.keys()
+                while (keys.hasNext() && out.length() < 12) walkVk(out, seen, node.opt(keys.next()))
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    if (out.length() >= 12) break
+                    walkVk(out, seen, node.opt(i))
+                }
+            }
+        }
+    }
+
+    private fun vkThumb(images: JSONArray?): String {
+        if (images == null) return ""
+        var best = ""
+        var width = 0
+        for (i in 0 until images.length()) {
+            val item = images.optJSONObject(i) ?: continue
+            val w = item.optInt("width")
+            val url = item.optString("url")
+            if (w in (width + 1)..960 && url.startsWith("https://")) {
+                best = url
+                width = w
+            }
+        }
+        return best
+    }
+
+    private fun vkAnonymToken(): String {
+        val now = System.currentTimeMillis() / 1000
+        if (vkAnonym.isNotBlank() && now < vkAnonymUntil - 120) return vkAnonym
+        val response = http.newCall(
+            Request.Builder()
+                .url("https://api.vk.com/oauth/get_anonym_token?client_id=52461373&scope=video")
+                .header("User-Agent", "Mozilla/5.0")
+                .header("Accept-Language", "ru")
+                .build()
+        ).execute()
+        val json = JSONObject(response.use { it.body?.string().orEmpty() })
+        vkAnonym = json.optString("token")
+        vkAnonymUntil = json.optLong("expired_at")
+        return vkAnonym
+    }
+
+    private fun youtubeOAuth(query: String, token: String): String {
+        val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&safeSearch=strict&maxResults=12&q=" +
+            URLEncoder.encode(query, "UTF-8")
+        val (code, body) = getBearer(url, token)
+        if (code == 401) {
+            getSharedPreferences("zvezda", MODE_PRIVATE).edit().remove("ytoauth").apply()
+            return "[]"
+        }
+        if (code !in 200..299) return "[]"
+        val items = JSONObject(body).optJSONArray("items") ?: return "[]"
+        val out = JSONArray()
+        for (i in 0 until items.length()) {
+            if (out.length() >= 12) break
+            val item = items.optJSONObject(i) ?: continue
+            val id = item.optJSONObject("id")?.optString("videoId").orEmpty()
+            val snippet = item.optJSONObject("snippet") ?: continue
+            val title = snippet.optString("title")
+            if (id.length != 11 || title.isBlank()) continue
+            var thumb = snippet.optJSONObject("thumbnails")?.optJSONObject("medium")?.optString("url").orEmpty()
+            if (!thumb.startsWith("https://")) thumb = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+            out.put(
+                JSONObject()
+                    .put("id", id)
+                    .put("title", title)
+                    .put("author", snippet.optString("channelTitle"))
+                    .put("thumbnail", thumb)
+                    .put("duration", 0)
+            )
+        }
+        return out.toString()
+    }
+
+    private fun vkUserSearch(query: String, token: String): String {
+        val url = "https://api.vk.com/method/video.search?adult=0&count=12&v=5.199&q=" +
+            URLEncoder.encode(query, "UTF-8") + "&access_token=" + URLEncoder.encode(token, "UTF-8")
+        val response = http.newCall(
+            Request.Builder().url(url).header("Accept", "application/json").header("User-Agent", "Mozilla/5.0").build()
+        ).execute()
+        val text = response.use { it.body?.string().orEmpty() }
+        val items = JSONObject(text).optJSONObject("response")?.optJSONArray("items") ?: return "[]"
+        val out = JSONArray()
+        for (i in 0 until items.length()) {
+            if (out.length() >= 12) break
+            val item = items.optJSONObject(i) ?: continue
+            if (item.optInt("content_restricted") != 0) continue
+            val title = item.optString("title")
+            val owner = item.optLong("owner_id")
+            val id = item.optLong("id")
+            if (title.isBlank() || owner == 0L || id <= 0) continue
+            out.put(
+                JSONObject()
+                    .put("owner", owner)
+                    .put("id", id)
+                    .put("title", title)
+                    .put("thumbnail", vkThumb(item.optJSONArray("image")))
+                    .put("duration", item.optInt("duration"))
+            )
+        }
+        return out.toString()
+    }
+
+    private fun getBearer(url: String, token: String): Pair<Int, String> {
+        val response = http.newCall(
+            Request.Builder().url(url).header("Authorization", "Bearer $token").header("Accept", "application/json").build()
+        ).execute()
+        return response.use { it.code to (it.body?.string().orEmpty()) }
+    }
+
+    private fun md5(text: String): String {
+        val digest = MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun gql(name: String, query: String, varsJson: String): JSONObject? {
+        val body = "{\"operationName\":${JSONObject.quote(name)},\"variables\":$varsJson,\"query\":${JSONObject.quote(query)}}"
+        return try {
+            val response = http.newCall(
+                Request.Builder()
+                    .url("https://apis.smotrim.ru/graphql?page=$name&body=${md5(body)}&vars=${md5(varsJson)}")
+                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .header("Origin", "https://smotrim.ru")
+                    .header("Referer", "https://smotrim.ru/")
+                    .header("User-Agent", "Mozilla/5.0")
+                    .build()
+            ).execute()
+            JSONObject(response.use { it.body?.string().orEmpty() })
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun ageYears(code: String?): Int = when (code) {
+        "Age6" -> 6
+        "Age12" -> 12
+        "Age16" -> 16
+        "Age18" -> 18
+        else -> 0
+    }
+
+    private fun smotrimCatalog(path: String): String {
+        if (path !in setOf("/movie/cartoons", "/movie/childrens", "/movie/by")) return "[]"
+        synchronized(smotrimCache) {
+            smotrimCache[path]?.let { return it }
+        }
+        val catalog = gql(
+            "CF",
+            "query CF(\$url: String!) { catalogFilter(url: \$url) { data { id title ageRestriction type { enum } description images { link } } } }",
+            "{\"url\":${JSONObject.quote(path)}}"
+        )
+        val rows = catalog?.optJSONObject("data")?.optJSONObject("catalogFilter")?.optJSONArray("data") ?: return "[]"
+        val out = JSONArray()
+        val limit = minOf(8, rows.length())
+        for (i in 0 until limit) {
+            val brand = rows.optJSONObject(i) ?: continue
+            val brandId = brand.optInt("id")
+            if (brandId == 0) continue
+            val episodes = gql(
+                "EF",
+                "query EF(\$brand_id: Int!, \$first: Int!) { episodesFilter(brand_id: \$brand_id, first: \$first, page: 1) { data { fullVideo { publicId duration } } } }",
+                "{\"brand_id\":$brandId,\"first\":1}"
+            )
+            val video = episodes?.optJSONObject("data")?.optJSONObject("episodesFilter")
+                ?.optJSONArray("data")?.optJSONObject(0)?.optJSONObject("fullVideo") ?: continue
+            val publicId = video.optInt("publicId")
+            if (publicId == 0) continue
+            val thumb = brand.optJSONArray("images")?.optJSONObject(0)?.optString("link").orEmpty()
+            val kind = if (path == "/movie/by") "by" else "ru"
+            out.put(
+                JSONObject()
+                    .put("publicId", publicId)
+                    .put("title", brand.optString("title"))
+                    .put("description", brand.optString("description"))
+                    .put("duration", video.optInt("duration"))
+                    .put("age", ageYears(brand.optString("ageRestriction")))
+                    .put("thumbnail", thumb)
+                    .put("brand", "Смотрим")
+                    .put("type", brand.optJSONObject("type")?.optString("enum").orEmpty())
+                    .put("kind", kind)
+            )
+        }
+        val text = out.toString()
+        if (out.length() > 0) synchronized(smotrimCache) { smotrimCache[path] = text }
+        return text
     }
 
     private inner class StoreBridge {
@@ -188,48 +906,93 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun ytSearch(q: String): String {
+            val query = q.trim().take(80)
+            if (query.length < 2) return "[]"
+            val oauth = prefs.getString("ytoauth", "").orEmpty()
+            if (oauth.startsWith("ya29.")) {
+                try {
+                    val found = youtubeOAuth(query, oauth)
+                    if (found.startsWith("[") && found != "[]") return found
+                } catch (_: Exception) {
+                }
+            }
+            return try {
+                youtubeInnertube(query)
+            } catch (_: Exception) {
+                "[]"
+            }
+        }
+
+        @JavascriptInterface
+        fun vkSearch(q: String): String {
+            val query = q.trim().take(80)
+            if (query.length < 2) return "[]"
+            val token = prefs.getString("vk", "").orEmpty()
+            if (token.startsWith("vk")) {
+                try {
+                    val found = vkUserSearch(query, token)
+                    if (found.startsWith("[") && found != "[]") return found
+                } catch (_: Exception) {
+                }
+            }
+            return try {
+                vkCatalog(query)
+            } catch (_: Exception) {
+                "[]"
+            }
+        }
+
+        @JavascriptInterface
+        fun smotrim(path: String): String = smotrimCatalog(path)
+
+        @JavascriptInterface
+        fun openAuth(mode: String) {
+            runOnUiThread { showAuth(mode) }
+        }
+
+        @JavascriptInterface
+        fun clip(): String {
+            return try {
+                val manager = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                val text = manager.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString().orEmpty()
+                text.take(500)
+            } catch (_: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
         fun finishApp() {
             runOnUiThread { finish() }
         }
 
         @JavascriptInterface
         fun setImmersive(on: Boolean) {
-            runOnUiThread {
-                if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    val controller = window.insetsController ?: return@runOnUiThread
-                    if (on) {
-                        controller.hide(android.view.WindowInsets.Type.systemBars())
-                        controller.systemBarsBehavior =
-                            android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                    } else {
-                        controller.show(android.view.WindowInsets.Type.systemBars())
-                    }
-                } else {
-                    @Suppress("DEPRECATION")
-                    window.decorView.systemUiVisibility = if (on) {
-                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                            View.SYSTEM_UI_FLAG_FULLSCREEN or
-                            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    } else {
-                        View.SYSTEM_UI_FLAG_VISIBLE
-                    }
-                }
-            }
+            runOnUiThread { applyImmersive(on) }
         }
 
         @JavascriptInterface
         fun openUpdate(url: String) {
             val uri = Uri.parse(url)
-            val host = uri.host?.lowercase() ?: return
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return
             val path = uri.path ?: return
-            val apk = path.endsWith(".apk")
-            val githubRelease = host == "github.com" &&
+            val ok = uri.scheme == "https" &&
+                host == "github.com" &&
                 path.startsWith("/GrafAtRuss/zvezdochka/releases/download/") &&
-                apk
-            if (uri.scheme != "https" || !githubRelease) return
-            runOnUiThread {
-                startActivity(Intent(Intent.ACTION_VIEW, uri))
-            }
+                path.endsWith(".apk")
+            if (!ok) return
+            runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
         }
+    }
+
+    companion object {
+        private const val VK_CLIENT = "54970441"
+        private const val VK_REDIRECT = "vk54970441://vk.ru/blank.html"
+        private const val VK_SECRET = "HQBNiQCRNK3qvGs072Fr"
+        private const val YT_ANDROID = "145733499592-d6c3oa80gjqf5sikls11rfhopdqocdat.apps.googleusercontent.com"
+        private const val YT_REDIRECT = "com.googleusercontent.apps.145733499592-d6c3oa80gjqf5sikls11rfhopdqocdat:/oauth2redirect"
+        private const val YT_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
+        private const val YT_TV = "145733499592-nfrkuho8g9lj58ejhjkif3oa8sl6h5a3.apps.googleusercontent.com"
     }
 }

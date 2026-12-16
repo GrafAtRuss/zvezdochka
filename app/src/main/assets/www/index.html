@@ -12,10 +12,13 @@
   [data-holiday="catholic"] { --p:#7a1f2b; --bg:#f8efe8; --s:#fff8f4; --line:#edd5cc; --fg:#2a1216; }
   [data-holiday="orthodox"] { --p:#c6a15a; --bg:#e7eef8; --s:#f7f9fd; --fg:#14233f; --line:#d5deee; --on:#1a1408; }
   [data-holiday="newyear"] { --bg:#0e1a2b; --fg:#f7f1e4; --p:#d4a017; --s:#162536; --m:#c8bba4; --line:#2a3d55; --on:#1a1408; }
-  [data-holiday="birthday"] { --bg:#fff5f8; --fg:#3b2430; --p:#e25b8a; --s:#fff; --m:#8d6674; --line:#f4d3df; --on:#fff; }
   * { box-sizing: border-box; }
   html, body { min-height: 100%; }
-  body { margin:0; font-family: system-ui, "Roboto", sans-serif; background:var(--bg); color:var(--fg); }
+  body { margin:0; font-family: system-ui, "Roboto", sans-serif; background:
+    radial-gradient(circle at 8% -10%, #ffd7b0 0, transparent 42%),
+    radial-gradient(circle at 110% 0%, #ffc8c0 0, transparent 36%),
+    var(--bg); color:var(--fg); }
+  button, input { font: inherit; color: inherit; }
   button, input { font: inherit; color: inherit; }
   button { cursor: pointer; }
   button:focus-visible, input:focus-visible { outline: 3px solid var(--p); outline-offset: 3px; }
@@ -28,36 +31,33 @@
   .btn { min-height: 48px; border:0; border-radius: 16px; background: var(--p); color: var(--on); padding: 0 18px; font-weight: 700; }
   .ghost { background: var(--s); color: var(--fg); border: 1px solid var(--line); }
   input[type="text"], input[type="password"], input[type="number"] { height: 48px; width: 100%; border-radius: 16px; border: 1px solid var(--line); background: var(--s); padding: 0 14px; }
+  textarea { width: 100%; min-height: 84px; border-radius: 16px; border: 1px solid var(--line); background: var(--s); padding: 12px 14px; font: inherit; resize: vertical; }
   .grid { display:grid; gap:12px; margin-top: 20px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   [data-band="baby"] .grid { grid-template-columns: 1fr; }
   [data-band="baby"] h1 { font-size: clamp(40px, 7vw, 64px); }
-  .card { display:flex; flex-direction:column; text-align:left; background:var(--s); border:1px solid var(--line); border-radius: 22px; overflow:hidden; color:inherit; padding:0; }
-  .card img { width:100%; aspect-ratio: 16/9; object-fit: cover; background: var(--line); }
-  .card b { padding: 12px 14px 0; font-size: 16px; }
-  .card span { padding: 6px 14px 14px; color: var(--m); font-size: 13px; }
+  .card { position:relative; display:flex; flex-direction:column; text-align:left; background:var(--s); border:1px solid var(--line); border-radius: 28px; overflow:hidden; color:inherit; padding:0; box-shadow: 0 8px 0 rgba(36,23,15,.05); }
+  .card .shot { position:relative; width:100%; aspect-ratio:16/9; background:var(--line); }
+  .card .shot img, .card .shot iframe { position:absolute; inset:0; width:100%; height:100%; border:0; object-fit:cover; background:#000; }
+  .card .shot iframe { pointer-events:none; }
+  .card b { padding: 14px 16px 0; font-size: 18px; line-height:1.25; }
+  .card span { display:inline-block; margin: 8px 16px 14px; padding:4px 10px; border-radius:999px; background:var(--bg); color: var(--m); font-size: 13px; }
   .ornament { display:flex; gap:10px; align-items:center; margin-bottom: 8px; }
   .ornament svg { width: 42px; height: 42px; flex: none; }
-  .steps { display:flex; gap:8px; flex-wrap:wrap; margin-top: 12px; }
-  .step { background: var(--s); border:1px solid var(--line); border-radius: 16px; padding: 8px; display:flex; align-items:center; gap:8px; }
-  .step b { min-width: 4.2em; text-align:center; }
-  .step button { width: 44px; height: 44px; border-radius: 12px; border:0; background: var(--p); color: var(--on); font-size: 22px; }
-  #player { position:fixed; inset:0; background:var(--bg); color:var(--fg); display:none; flex-direction:column; z-index:5; }
-  #player iframe { flex:1; min-height:0; border:0; width:100%; background:#111; }
-  #dock { flex:none; padding:10px 12px 4px; background:var(--s); border-top:1px solid var(--line); }
-  #ptitle { display:block; font-family:Georgia, serif; font-size:18px; line-height:1.25; }
-  #ntext:empty { display:none; }
-  #ntext { margin-top:4px; font-size:14px; }
-  .pcontrols { display:flex; gap:8px; padding:8px 12px calc(8px + env(safe-area-inset-bottom)); background:var(--s); }
-  .pbtn { flex:1; min-height:52px; border:0; border-radius:16px; background:var(--p); color:var(--on); font-weight:700; font-size:22px; }
-  .pbtn.soft { background:var(--bg); color:var(--fg); border:1px solid var(--line); }
-  #stay { width:100%; margin-top:8px; }
-  #player.fs #dock { display:none; }
-  #player.bare #dock, #player.bare #bar { display:none; }
-  #peek { display:none; padding:6px 12px 0; background:var(--bg); }
-  #player.bare #peek { display:flex; }
-  #peek .pbtn { flex:none; min-width:52px; }
-  .confetti { display:none; pointer-events:none; position:fixed; inset:0; overflow:hidden; z-index:0; }
-  [data-holiday="birthday"] .confetti { display:block; }
+  .steps { display:grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap:10px; margin-top:16px; }
+  .step { background: var(--s); border:1px solid var(--line); border-radius: 22px; padding: 12px 8px; display:flex; flex-direction:column; align-items:center; gap:8px; min-width:0; }
+  .step .lbl { font-size:13px; font-weight:800; color:var(--m); }
+  .step b { min-height:2.6em; width:100%; display:flex; align-items:center; justify-content:center; text-align:center; font-size:18px; line-height:1.15; }
+  .step .pm { display:flex; gap:8px; }
+  .step button { width: 48px; height: 48px; border-radius: 50%; border:0; background: var(--p); color: var(--on); font-size: 24px; }
+  .langs { display:flex; gap:8px; margin: 8px 0 4px; }
+  .pick { min-height:44px; border-radius:999px; border:1px solid var(--line); background:var(--s); padding:0 16px; font-weight:800; }
+  .pick.on { background:var(--p); color:var(--on); border-color:transparent; }
+  #player { position:fixed; inset:0; background:#000; display:none; z-index:5; }
+  #player .bar { display:none; }
+  #ptitle { display:none; }
+  #player iframe { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; border-radius:0; }
+  #next { position:absolute; left:12px; right:12px; bottom:12px; background:#fff8ee; color:#24170f; text-align:center; padding:18px 16px; border-radius:28px; }
+  #stay { width:100%; min-height:56px; border-radius:999px; margin-top:10px; }
   #sheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:flex-end; justify-content:center; z-index:6; }
   #sheet .box { background:var(--s); color:var(--fg); width:min(640px,100%); border-radius:24px 24px 0 0; padding:20px 16px calc(16px + env(safe-area-inset-bottom)); margin:0; max-height:92vh; overflow:auto; }
   label { display:block; font-weight:700; margin:12px 0 6px; }
@@ -78,11 +78,10 @@
   .find { display:flex; gap:8px; margin-top:16px; }
   .find input { flex:1; }
   .snow { display:none; pointer-events:none; position:fixed; inset:0; overflow:hidden; z-index:0; }
-  [data-holiday="newyear"] .snow, [data-holiday="birthday"] .snow { display:block; }
-  .flake, .bit { position:absolute; top:-12px; color:#fff; opacity:.85; animation: fall linear infinite; }
-  [data-holiday="birthday"] .flake { color:#e25b8a; }
+  [data-holiday="newyear"] .snow { display:block; }
+  .flake { position:absolute; top:-12px; color:#fff; opacity:.85; animation: fall linear infinite; }
   @keyframes fall { to { transform: translateY(105vh); } }
-  @media (prefers-reduced-motion: reduce) { .flake, .bit { animation: none; display:none; } }
+  @media (prefers-reduced-motion: reduce) { .flake { animation: none; display:none; } }
   @media (min-width: 1000px) {
     .card b { font-size: 20px; }
     .btn { min-height: 56px; font-size: 18px; }
@@ -91,35 +90,80 @@
 </head>
 <body>
 <div class="snow" id="snow"></div>
-<div class="confetti" id="confetti"></div>
 <div id="app" class="wrap"></div>
 <div id="player">
-  <div id="peek"><button type="button" class="pbtn" id="showUi" aria-label="Показать кнопки">★</button></div>
-  <iframe id="frame" title="Плеер" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
-  <div id="dock">
+  <div class="bar">
     <b id="ptitle"></b>
-    <div id="ntext" class="muted"></div>
-    <button class="btn" id="stay" type="button" hidden>Оставить это</button>
+    <button class="btn" id="close" type="button">Закрыть</button>
   </div>
-  <div id="bar" class="pcontrols">
-    <button type="button" class="pbtn" id="prevV" aria-label="Предыдущий ролик">‹</button>
-    <button type="button" class="pbtn" id="nextV" aria-label="Следующий ролик">›</button>
-    <button type="button" class="pbtn soft" id="fullV" aria-label="На весь экран">⛶</button>
-    <button type="button" class="pbtn soft" id="close" aria-label="Закрыть">×</button>
+  <iframe id="frame" title="Плеер" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
+  <div id="next" hidden>
+    <div id="ntext"></div>
+    <button class="btn" id="stay" type="button">Оставить это</button>
   </div>
 </div>
 <div id="sheet"><div class="box" id="sheetbox"></div></div>
 <script>
-const BABY=/малыш|колыбел|форм|фигур|цвет|счита|счёт|цифр|алфавит|животн|песен|для самых малень|ползун|ясли|сортер|сортёр|пазл|песок|радуг|фрукт|овощ/i;
-const PRESCHOOL=/мульт|сказк|добр|песен|танц|детск|учим|развива|игруш|зоопарк|ферм/i;
+const BABY=/малыш|колыбел|калых|форм|фигур|цвет|счита|счёт|цифр|алфавит|животн|жывёл|песен|песень|для самых малень|ползун|ясли|сортер|сортёр|пазл|песок|радуг|фрукт|овощ|дзіц|маляня/i;
+const PRESCHOOL=/мульт|сказк|казк|добр|песен|песень|танц|детск|дзіцяч|учим|развива|игруш|зоопарк|ферм/i;
 const SCHOOL=/школ|урок|физик|хими|истор|математик|опыт|наук|почему|географ|биолог/i;
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
-const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|наркот|казино|ставк/i;
+const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.11";
+const APP_VERSION="1.0.12";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
-let state={dob:"", yt:"", vk:"", videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:""};
+let state={dob:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:""};
+const I18N={
+  ru:{
+    brand:"Звёздочка", born:"Когда родился ребёнок", bornHint:"Дальше только ролики этого возраста, от 0 месяцев до 18 лет. Дата остаётся на устройстве. Стрелки пульта двигают фокус, OK подтверждает.",
+    openShelf:"Открыть полку", badDate:"Дата должна быть не старше 18 лет и не в будущем", parent:"Родителю", onlyAge:"только подходящее · пульт: стрелки и OK", byTags:"по тегам, не по возрасту · пульт: стрелки и OK",
+    findPh:"Найти в этом возрасте", find:"Найти", picking:"Подбираем по возрасту…", pickingTags:"Ищем по тегам…", netErr:"Каталог не открылся. Проверьте сеть.",
+    emptyAll:"Для этого возраста сейчас нет подходящих роликов. Проверьте сеть.", emptySec:"В этом разделе для возраста ничего не подошло. Откройте «Всё» или другой раздел.", emptyTags:"По этим тегам сейчас ничего не нашлось. Проверьте написание или сеть.",
+    tagsLabel:"Теги поиска", tagsHint:"Если заполнено, полка ищет эти названия, а не подборку по возрасту. Через запятую.", tagsPh:"Маша и медведь, Синий трактор, Бурёнка Даша",
+    playlistOn:"Плейлист по тому, что уже досмотрели. ", playlistOff:"Досмотренное запоминается и собирает следующий плейлист. ",
+    noAds:"Рекламные ролики не берём. ", shelfNote:"На полке Смотрим, RuTube, YouTube и VK. Вход не нужен: это открыто на каждом телефоне.",
+    ytDown:" YouTube сейчас недоступен.", parentTitle:"Для родителя", math:"Сколько будет", erase:"Стереть", close:"Закрыть",
+    ytLabel:"Ключ YouTube, если уже есть", vkLabel:"Токен VK, если уже есть", keysHint:"Кнопки открывают официальный вход в свой аккаунт. Полка и без входа уже ищет открытые ролики.",
+    connectYt:"Войти в YouTube", pasteYt:"Вставить ключ YouTube", connectVk:"Войти в VK", pasteVk:"Вставить токен VK",
+    save:"Сохранить", changeDob:"Сменить дату", howYt:"Что делает кнопка YouTube", howVk:"Что делает кнопка VK",
+    ytHelp:"Откроется вход в аккаунт YouTube. После входа страница закроется сама. Ленту и Shorts приложение не показывает. Ролики YouTube на полке ищутся и без этого входа и идут во встроенном плеере.",
+    vkHelp:"Откроется обычный вход ВКонтакте. Если VK пишет «слишком много попыток», это ограничение VK: подождите и не нажимайте вход снова, иначе пауза станет дольше. Ролики VK на полке появляются, когда вход удался или вставлен токен.",
+    vkIn:"VK: вход выполнен", ytIn:"YouTube: вход выполнен",
+    updateTitle:"Доступна версия", updateBody:"Файл ставится поверх этой установки. Дата рождения и плейлист остаются на устройстве.", updateBtn:"Обновить поверх",
+    nextIn:"Ещё одна история через", similar:"похожее", stay:"Хочу ещё это",
+    quiet:"Тихий вечер", watch:"Что посмотрим", today:"Подборка на сегодня", foryou:"Для тебя",
+    xmas:"С Рождеством Христовым", xmasShort:"С Рождеством", ny:"С Новым годом",
+    hCath:"Католическое Рождество. На полке спокойные ролики этого возраста.", hOrth:"Православное Рождество. Звезда над тихой полкой.", hNy:"Новый год. Снег за окном, внутри только подходящее по возрасту.",
+    secAll:"Всё", secLullaby:"Колыбельные", secSongs:"Песенки", secCartoons:"Мультики", secAnimals:"Животные", secTales:"Сказки", secLearn:"Развивашки", secMusic:"Музыка", secLessons:"Уроки", secScience:"Наука", secStudy:"Учёба", secStories:"Истории", secBy:"Беларусь",
+    year:"Год", month:"Месяц", day:"День", months:"январь|февраль|март|апрель|май|июнь|июль|август|сентябрь|октябрь|ноябрь|декабрь", langUi:"Язык"
+  },
+  be:{
+    brand:"Зорачка", born:"Калі нарадзілася дзіця", bornHint:"Далей толькі ролікі гэтага ўзросту, ад 0 месяцаў да 18 гадоў. Дата застаецца на прыладзе. Стрэлкі пульта рухаюць фокус, OK пацвярджае.",
+    openShelf:"Адкрыць паліцу", badDate:"Дата мусіць быць не старэйшая за 18 гадоў і не ў будучыні", parent:"Бацькам", onlyAge:"толькі падыходнае · пульт: стрэлкі і OK", byTags:"па тэгах, не па ўзросце · пульт: стрэлкі і OK",
+    findPh:"Знайсці ў гэтым узросце", find:"Знайсці", picking:"Падбіраем па ўзросце…", pickingTags:"Шукаем па тэгах…", netErr:"Каталог не адкрыўся. Праверце сетку.",
+    emptyAll:"Для гэтага ўзросту зараз няма падыходных ролікаў. Праверце сетку.", emptySec:"У гэтым раздзеле для ўзросту нічога не падышло. Адкрыйце «Усё» або іншы раздзел.", emptyTags:"Па гэтых тэгах зараз нічога не знайшлося. Праверце напісанне або сетку.",
+    tagsLabel:"Тэгі пошуку", tagsHint:"Калі запоўнена, паліца шукае гэтыя назвы, а не падборку па ўзросце. Праз коску.", tagsPh:"Маша і мядзведзь, Сіні трактар, Бурёнка Даша",
+    playlistOn:"Плэйліст па тым, што ўжо дагледзелі. ", playlistOff:"Дагледжанае запамінаецца і збірае наступны плэйліст. ",
+    noAds:"Рэкламныя ролікі не бяром. ", shelfNote:"На паліцы Сматрім, RuTube, YouTube і VK. Уваход не патрэбны: гэта адкрыта на кожным тэлефоне.",
+    ytDown:" YouTube зараз недаступны.", parentTitle:"Для бацькоў", math:"Колькі будзе", erase:"Сцерці", close:"Закрыць",
+    ytLabel:"Ключ YouTube, калі ўжо ёсць", vkLabel:"Токен VK, калі ўжо ёсць", keysHint:"Кнопкі адкрываюць афіцыйны ўваход у свой акаўнт. Паліца і без уваходу ўжо шукае адкрытыя ролікі.",
+    connectYt:"Увайсці ў YouTube", pasteYt:"Уставіць ключ YouTube", connectVk:"Увайсці ў VK", pasteVk:"Уставіць токен VK",
+    save:"Захаваць", changeDob:"Змяніць дату", howYt:"Што робіць кнопка YouTube", howVk:"Што робіць кнопка VK",
+    ytHelp:"Адкрыецца ўваход у акаўнт YouTube. Пасля ўваходу старонка закрыецца сама. Стужку і Shorts праграма не паказвае. Ролікі YouTube на паліцы шукаюцца і без гэтага ўваходу і ідуць ва ўбудаваным плэеры.",
+    vkHelp:"Адкрыецца звычайны ўваход УКантакце. Калі VK піша «слишком много попыток», гэта абмежаванне VK: пачакайце і не націскайце ўваход зноў. Ролікі VK на паліцы з'яўляюцца, калі ўваход атрымаўся або ўстаўлены токен.",
+    vkIn:"VK: уваход выкананы", ytIn:"YouTube: уваход выкананы",
+    updateTitle:"Даступная версія", updateBody:"Файл ставіцца паверх гэтай усталявання. Дата нараджэння і плэйліст застаюцца на прыладзе.", updateBtn:"Абнавіць паверх",
+    nextIn:"Яшчэ адна гісторыя праз", similar:"падобнае", stay:"Хачу яшчэ гэта",
+    quiet:"Ціхі вечар", watch:"Што паглядзім", today:"Падборка на сёння", foryou:"Для цябе",
+    xmas:"З Ражством Хрыстовым", xmasShort:"З Ражством", ny:"З Новым годам",
+    hCath:"Каталіцкае Ражство. На паліцы спакойныя ролікі гэтага ўзросту.", hOrth:"Праваслаўнае Ражство. Зорка над ціхай паліцай.", hNy:"Новы год. Снег за акном, унутры толькі падыходнае па ўзросце.",
+    secAll:"Усё", secLullaby:"Калыханкі", secSongs:"Песенькі", secCartoons:"Мультфільмы", secAnimals:"Жывёлы", secTales:"Казкі", secLearn:"Развіццё", secMusic:"Музыка", secLessons:"Урокі", secScience:"Навука", secStudy:"Вучова", secStories:"Гісторыі", secBy:"Беларусь",
+    year:"Год", month:"Месяц", day:"Дзень", months:"студзень|люты|сакавік|красавік|май|чэрвень|ліпень|жнівень|верасень|кастрычнік|лістапад|снежань", langUi:"Мова"
+  }
+};
+function t(k){ const pack=I18N[state.lang]||I18N.ru; return pack[k]||I18N.ru[k]||k; }
+function monthName(n){ return (t("months").split("|")[n-1])||""; }
 
 function bridgeGet(k){ try { if (window.AndroidBridge) return AndroidBridge.get(k)||""; } catch(e) {} return ""; }
 function bridgeSet(k,v){ try { if (window.AndroidBridge) AndroidBridge.set(k, v); } catch(e) {} }
@@ -185,8 +229,9 @@ function ageMonths(iso){
 }
 function formatAge(months){
   const y=Math.floor(months/12), m=months%12;
-  const yp=y===1?"год":y>=2&&y<=4?"года":"лет";
-  const mp=m===1?"месяц":m>=2&&m<=4?"месяца":"месяцев";
+  const be=state.lang==="be";
+  const yp=y===1?(be?"год":"год"):y>=2&&y<=4?(be?"гады":"года"):(be?"гадоў":"лет");
+  const mp=m===1?"месяц":m>=2&&m<=4?(be?"месяцы":"месяца"):(be?"месяцаў":"месяцев");
   if(!y) return m+" "+mp;
   if(!m) return y+" "+yp;
   return y+" "+yp+" "+m+" "+mp;
@@ -208,20 +253,19 @@ function holiday(){
 }
 function band(m){ return m<36?"baby":m<72?"small":m<144?"school":"teen"; }
 function greet(m,h){
-  if(h==="birthday") return m<72?"С днём рождения":"С днём рождения";
-  if(h==="catholic") return m<72?"С Рождеством":"С Рождеством Христовым";
-  if(h==="orthodox") return m<72?"С Рождеством":"С Рождеством Христовым";
-  if(h==="newyear") return "С Новым годом";
-  if(m<24) return "Тихий вечер";
-  if(m<72) return "Что посмотрим";
-  if(m<144) return "Подборка на сегодня";
-  return "Для тебя";
+  if(h==="birthday") return state.lang==="be"?"З днём нараджэння":"С днём рождения";
+  if(h==="catholic"||h==="orthodox") return m<72?t("xmasShort"):t("xmas");
+  if(h==="newyear") return t("ny");
+  if(m<24) return t("quiet");
+  if(m<72) return t("watch");
+  if(m<144) return t("today");
+  return t("foryou");
 }
 function holidayLine(h){
-  if(h==="birthday") return "Сегодня день рождения. Праздничная полка и ролики этого возраста.";
-  if(h==="catholic") return "Католическое Рождество. На полке спокойные ролики этого возраста.";
-  if(h==="orthodox") return "Православное Рождество. Звезда над тихой полкой.";
-  if(h==="newyear") return "Новый год. Снег за окном, внутри только подходящее по возрасту.";
+  if(h==="birthday") return state.lang==="be"?"Сёння дзень нараджэння. Святочная паліца і ролікі гэтага ўзросту.":"Сегодня день рождения. Праздничная полка и ролики этого возраста.";
+  if(h==="catholic") return t("hCath");
+  if(h==="orthodox") return t("hOrth");
+  if(h==="newyear") return t("hNy");
   return "";
 }
 function ornament(h){
@@ -260,11 +304,6 @@ function score(cur, v){
   if(cur.duration && v.duration) s+=Math.max(0, 1.5-Math.abs(cur.duration-v.duration)/600);
   return s;
 }
-function secondsOf(n){
-  n=Number(n)||0;
-  if(n>20000) n=Math.round(n/1000);
-  return n>0?n:0;
-}
 function isoDur(s){
   const m=/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s||"");
   if(!m) return 0;
@@ -280,7 +319,7 @@ function fromRutube(raw){
   const range=raw.age_range&&raw.age_range.min>0?raw.age_range.min:0;
   const judged=classify(raw.title, raw.description||"", !!raw.is_adult, pg||0, range);
   if(!judged) return null;
-  return {id:"rutube:"+raw.id, title:raw.title, thumbnail:safeImg(raw.thumbnail_url||raw.picture_url||""), duration:secondsOf(raw.duration), source:"RuTube", embed:"https://rutube.ru/play/embed/"+raw.id+"?autoplay=1", min:judged.minAgeMonths, tags:judged.tags, author:(raw.author&&raw.author.name)||""};
+  return {id:"rutube:"+raw.id, title:raw.title, thumbnail:safeImg(raw.thumbnail_url||raw.picture_url||""), duration:raw.duration||0, source:"RuTube", embed:"https://rutube.ru/play/embed/"+raw.id+"?autoplay=1", min:judged.minAgeMonths, tags:judged.tags, author:(raw.author&&raw.author.name)||""};
 }
 async function getJson(url){
   const res=await fetch(url);
@@ -294,6 +333,20 @@ async function rutube(url){
     return rows.map(fromRutube).filter(Boolean);
   } catch(e){ return []; }
 }
+function tagList(){
+  return String(state.tags||"").split(/[,;\n]+/).map(function(s){ return s.trim(); }).filter(function(s){ return s.length>1 && s.length<80; }).slice(0,8);
+}
+function tagMode(){ return tagList().length>0; }
+function keepVideo(v, age){
+  if(!v) return false;
+  return tagMode() ? true : allowed(v, age);
+}
+function saveTags(raw){
+  state.tags=String(raw||"").split(/[,;\n]+/).map(function(s){ return s.trim(); }).filter(function(s){ return s.length>1 && s.length<80; }).slice(0,8).join(", ");
+  writeKey("tags", state.tags);
+  const ids=sectionsFor(state.dob?ageMonths(state.dob):0).map(function(s){ return s.id; });
+  if(ids.indexOf(state.section)<0) state.section="all";
+}
 function queryFor(age, q){
   if(q&&q.trim()) return q.trim();
   if(age<36) return "развивающее видео для малышей цвета цифры";
@@ -302,36 +355,45 @@ function queryFor(age, q){
   return "наука документальное для подростков";
 }
 function sectionsFor(age){
+  const tags=tagList();
+  if(tags.length){
+    return [{id:"all", label:t("secAll")}].concat(tags.map(function(name,i){ return {id:"tag"+i, label:name, q:name, tag:true}; }));
+  }
+  const by={id:"belarus", label:t("secBy"), q:state.lang==="be"?"беларускія мультфільмы казкі для дзяцей":"белорусские мультфильмы сказки для детей"};
   if(age<36) return [
-    {id:"all", label:"Всё"},
-    {id:"lullaby", label:"Колыбельные", q:"колыбельные для малышей"},
-    {id:"songs", label:"Песенки", q:"детские песенки для малышей"},
-    {id:"cartoons", label:"Мультики", q:"короткие мультфильмы для малышей"},
-    {id:"animals", label:"Животные", q:"животные для малышей"}
+    {id:"all", label:t("secAll")},
+    {id:"lullaby", label:t("secLullaby"), q:"колыбельные для малышей калыханка"},
+    {id:"songs", label:t("secSongs"), q:"детские песенки для малышей"},
+    {id:"cartoons", label:t("secCartoons"), q:"короткие мультфильмы для малышей"},
+    {id:"animals", label:t("secAnimals"), q:"животные для малышей"},
+    by
   ];
   if(age<72) return [
-    {id:"all", label:"Всё"},
-    {id:"cartoons", label:"Мультики", q:"добрые мультфильмы", cat:7},
-    {id:"songs", label:"Песенки", q:"детские песенки"},
-    {id:"tales", label:"Сказки", q:"сказки для детей"},
-    {id:"learn", label:"Развивашки", q:"развивающие видео для дошкольников"}
+    {id:"all", label:t("secAll")},
+    {id:"cartoons", label:t("secCartoons"), q:"добрые мультфильмы", cat:7},
+    {id:"songs", label:t("secSongs"), q:"детские песенки"},
+    {id:"tales", label:t("secTales"), q:"сказки для детей"},
+    {id:"learn", label:t("secLearn"), q:"развивающие видео для дошкольников"},
+    by
   ];
   if(age<144) return [
-    {id:"all", label:"Всё"},
-    {id:"cartoons", label:"Мультики", q:"мультфильмы для детей", cat:7},
-    {id:"music", label:"Музыка", q:"детская музыка песни"},
-    {id:"lessons", label:"Уроки", q:"уроки для школьников", cat:17},
-    {id:"science", label:"Наука", q:"наука для детей опыты", cat:52}
+    {id:"all", label:t("secAll")},
+    {id:"cartoons", label:t("secCartoons"), q:"мультфильмы для детей", cat:7},
+    {id:"music", label:t("secMusic"), q:"детская музыка песни"},
+    {id:"lessons", label:t("secLessons"), q:"уроки для школьников", cat:17},
+    {id:"science", label:t("secScience"), q:"наука для детей опыты", cat:52},
+    by
   ];
   return [
-    {id:"all", label:"Всё"},
-    {id:"science", label:"Наука", q:"наука документальное", cat:52},
-    {id:"music", label:"Музыка", q:"музыка"},
-    {id:"study", label:"Учёба", q:"учебные видео для подростков", cat:17},
-    {id:"stories", label:"Истории", q:"истории документальные"}
+    {id:"all", label:t("secAll")},
+    {id:"science", label:t("secScience"), q:"наука документальное", cat:52},
+    {id:"music", label:t("secMusic"), q:"музыка"},
+    {id:"study", label:t("secStudy"), q:"учебные видео для подростков", cat:17},
+    {id:"stories", label:t("secStories"), q:"истории документальные"},
+    by
   ];
 }
-async function youtube(q, key, age){
+async function youtube(q, key, age, relax){
   if(!key) return [];
   try {
     const search=await getJson("https://www.googleapis.com/youtube/v3/search?"+new URLSearchParams({part:"snippet",type:"video",videoEmbeddable:"true",safeSearch:"strict",maxResults:"12",q,key}));
@@ -346,12 +408,112 @@ async function youtube(q, key, age){
       const judged=classify(sn.title||"", sn.description||"", false, 0, 0);
       if(!judged) return null;
       const thumb=sn.thumbnails&&(sn.thumbnails.medium||sn.thumbnails.default);
-      const v={id:"youtube:"+item.id, title:sn.title, thumbnail:safeImg(thumb&&thumb.url||""), duration:isoDur(item.contentDetails&&item.contentDetails.duration), source:"YouTube", embed:"https://www.youtube-nocookie.com/embed/"+item.id+"?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=1&enablejsapi=1", min:judged.minAgeMonths, tags:judged.tags, author:sn.channelTitle||""};
-      return allowed(v, age)?v:null;
+      const v={id:"youtube:"+item.id, title:sn.title, thumbnail:safeImg(thumb&&thumb.url||""), duration:isoDur(item.contentDetails&&item.contentDetails.duration), source:"YouTube", embed:"https://www.youtube.com/embed/"+item.id+"?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=1&enablejsapi=1", min:judged.minAgeMonths, tags:judged.tags, author:sn.channelTitle||""};
+      return (relax || allowed(v, age))?v:null;
     }).filter(Boolean);
   } catch(e){ return []; }
 }
-async function vk(q, token, age){
+function nativePlaylist(v){
+  if(!v || String(v.id||"").indexOf("youtube:")!==0) return "";
+  const ids=[];
+  state.videos.forEach(function(item){
+    if(!item || item.id===v.id || String(item.id).indexOf("youtube:")!==0) return;
+    const id=String(item.id).slice(8);
+    if(id && ids.indexOf(id)<0) ids.push(id);
+  });
+  return ids.slice(0, 12).join(",");
+}
+function playUrl(v){
+  let e=String(v&&v.embed||"");
+  e=e.replace("https://www.youtube-nocookie.com/embed/","https://www.youtube.com/embed/");
+  e=e.replace("playsinline=1","playsinline=0");
+  if(!/[?&]autoplay=1(?:&|$)/.test(e)) e+=(e.includes("?")?"&":"?")+"autoplay=1";
+  if(e.includes("youtube.com/embed/")){
+    if(!/[?&]fs=1(?:&|$)/.test(e)) e+="&fs=1";
+    if(!/[?&]controls=1(?:&|$)/.test(e) && !/[?&]controls=0(?:&|$)/.test(e)) e+="&controls=1";
+    const list=nativePlaylist(v);
+    if(list && !/[?&]playlist=/.test(e)) e+="&playlist="+encodeURIComponent(list);
+  }
+  return e;
+}
+function enterNativeFull(){
+  const frame=$("frame");
+  const ask=frame.requestFullscreen||frame.webkitRequestFullscreen;
+  if(ask){
+    try {
+      const pending=ask.call(frame);
+      if(pending && pending.catch) pending.catch(function(){});
+    } catch(e) {}
+  }
+  try { if(window.AndroidBridge && AndroidBridge.setImmersive) AndroidBridge.setImmersive(true); } catch(e) {}
+}
+function previewUrl(v){
+  let e=playUrl(v);
+  if(!/[?&](?:mute|muted)=1(?:&|$)/.test(e)) e+=(e.includes("smotrim.ru")?"&muted=1":"&mute=1");
+  if(e.includes("youtube.com/embed/") && !e.includes("controls=0")) e+="&controls=0&start=8";
+  return e;
+}
+function clearPreviews(){
+  clearTimeout(state.preview);
+  document.querySelectorAll(".card iframe").forEach(node=>node.remove());
+}
+function armPreview(btn){
+  clearTimeout(state.preview);
+  state.preview=setTimeout(()=>{
+    if(!btn.isConnected || document.activeElement!==btn && !btn.matches(":hover")) return;
+    clearPreviews();
+    const v=state.videos[Number(btn.dataset.i)];
+    const shot=btn.querySelector(".shot");
+    if(!v || !shot) return;
+    const frame=document.createElement("iframe");
+    frame.tabIndex=-1;
+    frame.title="";
+    frame.allow="autoplay; encrypted-media";
+    frame.src=previewUrl(v);
+    shot.appendChild(frame);
+  }, 280);
+}
+function extractYt(text){
+  const m=String(text||"").match(/AIza[0-9A-Za-z\-_]{35}/);
+  return m?m[0]:"";
+}
+function extractVk(text){
+  const raw=String(text||"");
+  const m=raw.match(/access_token=([^&\s"']+)/);
+  if(m) return decodeURIComponent(m[1]);
+  const v=raw.match(/vk[12]\.[A-Za-z0-9._\-]{20,}/);
+  if(v) return v[0];
+  const t=raw.trim();
+  if(/^[A-Za-z0-9._\-]{40,}$/.test(t) && t.indexOf(" ")===-1) return t;
+  return "";
+}
+function fromSmotrim(raw){
+  if(!raw || !raw.publicId || !raw.title) return null;
+  const blob=raw.title+" "+(raw.description||"");
+  if(raw.kind==="by" && raw.type!=="Multfilm" && !/мульт|сказк|детск|дзіц|казк|песен|калых|мультф/i.test(blob)) return null;
+  const years=Number(raw.age)||0;
+  const judged=classify(raw.title, raw.description||"", false, years>=16?years:0, years>=6?years:0);
+  if(!judged) return null;
+  return {id:"smotrim:"+raw.publicId, title:raw.title, thumbnail:safeImg(raw.thumbnail||""), duration:raw.duration||0, source:"Смотрим", embed:"https://player.smotrim.ru/iframe/video/id/"+raw.publicId+"?autoplay=1", min:judged.minAgeMonths, tags:judged.tags, author:raw.brand||"Смотрим"};
+}
+function smotrimList(path){
+  try {
+    if(window.AndroidBridge && AndroidBridge.smotrim){
+      const rows=JSON.parse(AndroidBridge.smotrim(path)||"[]");
+      return Array.isArray(rows)?rows.map(fromSmotrim).filter(Boolean):[];
+    }
+  } catch(e) {}
+  return [];
+}
+function smotrimPaths(section, typed, age){
+  if(typed) return [];
+  const paths=[];
+  if(section.id==="all" || section.id==="cartoons") paths.push("/movie/cartoons");
+  if((section.id==="all" || section.id==="tales") && age>=36) paths.push("/movie/childrens");
+  if(section.id==="belarus") paths.push("/movie/by");
+  return paths;
+}
+async function vk(q, token, age, relax){
   if(!token) return [];
   try {
     const data=await getJson("https://api.vk.com/method/video.search?"+new URLSearchParams({q, adult:"0", count:"15", access_token:token, v:"5.199"}));
@@ -361,8 +523,34 @@ async function vk(q, token, age){
       const judged=classify(item.title||"", item.description||"", false, 0, 0);
       if(!judged) return null;
       const img=(item.image||[]).slice().sort((a,b)=>(b.width||0)-(a.width||0))[0];
-      const v={id:"vk:"+item.owner_id+"_"+item.id, title:item.title, thumbnail:safeImg(img?img.url:""), duration:secondsOf(item.duration), source:"VK Видео", embed:"https://vk.com/video_ext.php?oid="+item.owner_id+"&id="+item.id+"&hd=2&autoplay=1&js_api=1", min:judged.minAgeMonths, tags:judged.tags, author:""};
-      return allowed(v, age)?v:null;
+      const v={id:"vk:"+item.owner_id+"_"+item.id, title:item.title, thumbnail:safeImg(img?img.url:""), duration:item.duration||0, source:"VK Видео", embed:"https://vk.com/video_ext.php?oid="+item.owner_id+"&id="+item.id+"&hd=2&autoplay=1&js_api=1", min:judged.minAgeMonths, tags:judged.tags, author:""};
+      return (relax || allowed(v, age))?v:null;
+    }).filter(Boolean);
+  } catch(e){ return []; }
+}
+async function ytWeb(q, age, relax){
+  try {
+    if(!window.AndroidBridge || !AndroidBridge.ytSearch) return [];
+    const rows=JSON.parse(AndroidBridge.ytSearch(q)||"[]");
+    if(!Array.isArray(rows)) return [];
+    return rows.map(function(item){
+      const judged=classify(item.title||"", "", false, 0, 0);
+      if(!judged || !item.id) return null;
+      const v={id:"youtube:"+item.id, title:item.title, thumbnail:safeImg(item.thumbnail||""), duration:item.duration||0, source:"YouTube", embed:"https://www.youtube.com/embed/"+item.id+"?rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&autoplay=1&enablejsapi=1", min:judged.minAgeMonths, tags:judged.tags, author:item.author||""};
+      return (relax || allowed(v, age))?v:null;
+    }).filter(Boolean);
+  } catch(e){ return []; }
+}
+async function vkWeb(q, age, relax){
+  try {
+    if(!window.AndroidBridge || !AndroidBridge.vkSearch) return [];
+    const rows=JSON.parse(AndroidBridge.vkSearch(q)||"[]");
+    if(!Array.isArray(rows)) return [];
+    return rows.map(function(item){
+      const judged=classify(item.title||"", "", false, 0, 0);
+      if(!judged || !item.id || item.owner===undefined || item.owner===null) return null;
+      const v={id:"vk:"+item.owner+"_"+item.id, title:item.title, thumbnail:safeImg(item.thumbnail||""), duration:item.duration||0, source:"VK Видео", embed:"https://vk.com/video_ext.php?oid="+item.owner+"&id="+item.id+"&hd=2&autoplay=1&js_api=1", min:judged.minAgeMonths, tags:judged.tags, author:""};
+      return (relax || allowed(v, age))?v:null;
     }).filter(Boolean);
   } catch(e){ return []; }
 }
@@ -371,8 +559,10 @@ async function load(q){
   const sections=sectionsFor(age);
   const section=sections.find(s=>s.id===state.section)||sections[0];
   const typed=(q||"").trim();
-  const query=typed || section.q || queryFor(age, "");
-  const all=!typed && section.id==="all";
+  const tags=tagList();
+  const byTag=tags.length>0 && !typed;
+  const queries=byTag ? (section.tag ? [section.q] : tags) : [typed || section.q || queryFor(age, "")];
+  const all=!typed && !byTag && section.id==="all";
   const jobs=[];
   if(all){
     jobs.push(rutube("https://rutube.ru/api/video/recommendation/b54500e5c30ca39bf4b610b25839d1a7/"));
@@ -380,54 +570,53 @@ async function load(q){
     jobs.push(age>=36?rutube("https://rutube.ru/api/video/category/7/?page=1"):Promise.resolve([]));
     jobs.push(age>=72?rutube("https://rutube.ru/api/video/category/17/?page=1"):Promise.resolve([]));
     jobs.push(age>=72?rutube("https://rutube.ru/api/video/category/52/?page=1"):Promise.resolve([]));
-  } else if(!typed && section.cat){
+  } else if(!typed && !byTag && section.cat){
     jobs.push(rutube("https://rutube.ru/api/video/category/"+section.cat+"/?page=1"));
   }
-  jobs.push(rutube("https://rutube.ru/api/search/video/?query="+encodeURIComponent(query)+"&page=1"));
-  jobs.push(youtube(query, state.yt, age));
-  jobs.push(vk(query, state.vk, age));
+  queries.forEach(function(query){
+    jobs.push(rutube("https://rutube.ru/api/search/video/?query="+encodeURIComponent(query)+"&page=1"));
+    jobs.push(youtube(query, state.yt, age, byTag));
+    jobs.push(vk(query, state.vk, age, byTag));
+    jobs.push(vkWeb(query, age, byTag));
+    jobs.push(ytWeb(query, age, byTag));
+  });
+  if(!typed && !byTag && (section.id==="all" || section.id==="belarus")){
+    jobs.push(rutube("https://rutube.ru/api/search/video/?query="+encodeURIComponent("беларускія мультфільмы казкі для дзяцей")+"&page=1"));
+  }
+  if(!byTag) smotrimPaths(section, typed, age).forEach(path=>jobs.push(Promise.resolve(smotrimList(path))));
   const parts=await Promise.all(jobs);
   const seen=new Set();
   state.videos=[];
   parts.flat().forEach(v=>{
-    if(!v || seen.has(v.id) || !allowed(v, age)) return;
+    if(!v || seen.has(v.id) || !keepVideo(v, age)) return;
     seen.add(v.id);
-    state.videos.push(v);
+    if(String(v.id).indexOf("smotrim:")===0) state.videos.unshift(v);
+    else state.videos.push(v);
   });
   state.videos.sort((a,b)=>tasteOf(b)-tasteOf(a));
   state.videos=state.videos.slice(0,48);
 }
 function paintSkin(){
   const age=state.dob?ageMonths(state.dob):8;
+  document.documentElement.lang=state.lang==="be"?"be":"ru";
+  document.title=t("brand");
   document.body.dataset.band=band(age);
   document.body.dataset.holiday=holiday();
+  const close=$("close");
+  const stay=$("stay");
+  if(close) close.textContent=t("close");
+  if(stay) stay.textContent=t("stay");
   const snow=$("snow");
-  const h=holiday();
-  if((h==="newyear" || h==="birthday") && !snow.childElementCount){
+  if(holiday()==="newyear" && !snow.childElementCount){
     for(let i=0;i<14;i++){
       const f=document.createElement("span");
       f.className="flake";
-      f.textContent=h==="birthday"?"★":"•";
+      f.textContent="•";
       f.style.left=(i*7+3)+"%";
       f.style.animationDuration=(7+i%5)+"s";
       f.style.animationDelay=(-i)+"s";
       f.style.fontSize=(10+(i%4)*4)+"px";
       snow.appendChild(f);
-    }
-  }
-  const conf=$("confetti");
-  if(h==="birthday" && conf && !conf.childElementCount){
-    const colors=["#e25b8a","#f2c14e","#7ec8e3","#8fd18a","#fff"];
-    for(let i=0;i<18;i++){
-      const f=document.createElement("span");
-      f.className="bit";
-      f.textContent=i%2?"★":"●";
-      f.style.left=(i*5.5)+"%";
-      f.style.color=colors[i%colors.length];
-      f.style.animationDuration=(6+(i%6))+"s";
-      f.style.animationDelay=(-i*0.4)+"s";
-      f.style.fontSize=(12+(i%5)*3)+"px";
-      conf.appendChild(f);
     }
   }
 }
@@ -448,27 +637,47 @@ function renderGate(){
   const h=holiday();
   const iso=isoParts();
   const ok=ageOk(iso);
-  const ageText=ok?formatAge(ageMonths(iso)):"Дата должна быть не старше 18 лет и не в будущем";
-  $("app").innerHTML=`<div class="ornament" style="color:var(--p)">${ornament(h)}<div class="kicker">Звёздочка</div></div>
-    <h1>Когда родился ребёнок</h1>
-    <p class="muted">Дальше только ролики этого возраста, от 0 месяцев до 18 лет. Дата остаётся на устройстве. Стрелки пульта двигают фокус, OK подтверждает.</p>
+  const ageText=ok?formatAge(ageMonths(iso)):t("badDate");
+  $("app").innerHTML=`<div class="ornament" style="color:var(--p)">${ornament(h)}<div class="kicker">${escapeHtml(t("brand"))}</div></div>
+    <div class="langs">
+      <button type="button" class="pick${state.lang==="ru"?" on":""}" id="langRu">Русский</button>
+      <button type="button" class="pick${state.lang==="be"?" on":""}" id="langBe">Беларуская</button>
+    </div>
+    <h1>${escapeHtml(t("born"))}</h1>
+    <p class="muted">${escapeHtml(t("bornHint"))}</p>
     <div class="steps">
-      <div class="step"><button type="button" data-k="y" data-d="-1" aria-label="Год меньше">−</button><b id="ly">${state.parts.y}</b><button type="button" data-k="y" data-d="1" aria-label="Год больше">+</button></div>
-      <div class="step"><button type="button" data-k="m" data-d="-1" aria-label="Месяц меньше">−</button><b id="lm">${MONTHS[state.parts.m-1]}</b><button type="button" data-k="m" data-d="1" aria-label="Месяц больше">+</button></div>
-      <div class="step"><button type="button" data-k="d" data-d="-1" aria-label="День меньше">−</button><b id="ld">${state.parts.d}</b><button type="button" data-k="d" data-d="1" aria-label="День больше">+</button></div>
+      <div class="step"><span class="lbl">${escapeHtml(t("year"))}</span><b id="ly">${state.parts.y}</b><div class="pm"><button type="button" data-k="y" data-d="-1" aria-label="-">−</button><button type="button" data-k="y" data-d="1" aria-label="+">+</button></div></div>
+      <div class="step"><span class="lbl">${escapeHtml(t("month"))}</span><b id="lm">${escapeHtml(monthName(state.parts.m))}</b><div class="pm"><button type="button" data-k="m" data-d="-1" aria-label="-">−</button><button type="button" data-k="m" data-d="1" aria-label="+">+</button></div></div>
+      <div class="step"><span class="lbl">${escapeHtml(t("day"))}</span><b id="ld">${state.parts.d}</b><div class="pm"><button type="button" data-k="d" data-d="-1" aria-label="-">−</button><button type="button" data-k="d" data-d="1" aria-label="+">+</button></div></div>
     </div>
     <p class="muted" id="ageLine" style="margin-top:12px">${escapeHtml(ageText)}</p>
-    <button class="btn" id="go" style="margin-top:8px" ${ok?"":"disabled"}>Открыть полку</button>`;
+    <label for="tags">${escapeHtml(t("tagsLabel"))}</label>
+    <textarea id="tags" rows="3" placeholder="${escapeHtml(t("tagsPh"))}">${escapeHtml(state.tags)}</textarea>
+    <p class="muted">${escapeHtml(t("tagsHint"))}</p>
+    <button class="btn" id="go" style="margin-top:8px;width:100%" ${ok?"":"disabled"}>${escapeHtml(t("openShelf"))}</button>`;
   document.querySelectorAll(".step button").forEach(btn=>btn.onclick=()=>step(btn.dataset.k, Number(btn.dataset.d)));
+  $("langRu").onclick=()=>setLang("ru");
+  $("langBe").onclick=()=>setLang("be");
   $("go").onclick=()=>{
     const value=isoParts();
     if(!ageOk(value)) return;
+    saveTags($("tags")?$("tags").value:state.tags);
     writeKey("dob", value);
     state.dob=value;
     renderShelf();
   };
 }
+function setLang(lang){
+  const box=$("tags");
+  if(box) state.tags=box.value;
+  state.lang=lang==="be"?"be":"ru";
+  writeKey("lang", state.lang);
+  if(state.dob && ageOk(state.dob) && $("grid")) renderShelf();
+  else renderGate();
+}
 function step(k, d){
+  const box=$("tags");
+  if(box) state.tags=box.value;
   const now=new Date();
   if(k==="y") state.parts.y=Math.min(now.getFullYear(), Math.max(now.getFullYear()-18, state.parts.y+d));
   if(k==="m") state.parts.m=((state.parts.m-1+d+120)%12)+1;
@@ -483,15 +692,15 @@ async function renderShelf(){
   const h=holiday();
   const line=holidayLine(h);
   $("app").innerHTML=`<div class="row"><div>
-      <div class="ornament" style="color:var(--p)">${ornament(h)}<div class="kicker">Звёздочка</div></div>
+      <div class="ornament" style="color:var(--p)">${ornament(h)}<div class="kicker">${escapeHtml(t("brand"))}</div></div>
       <h1>${escapeHtml(greet(age, h))}</h1>
-      <p class="muted">${escapeHtml(formatAge(age))} · только подходящее · пульт: стрелки и OK</p>
+      <p class="muted">${escapeHtml(formatAge(age))} · ${escapeHtml(tagList().length?t("byTags"):t("onlyAge"))}</p>
       ${line?`<p>${escapeHtml(line)}</p>`:""}
-    </div><button class="btn ghost" id="parent">Родителю</button></div>
+    </div><button class="btn ghost" id="parent">${escapeHtml(t("parent"))}</button></div>
     <div class="chips" id="chips">${sectionsFor(age).map(s=>`<button type="button" class="chip${s.id===state.section?" on":""}" data-sec="${s.id}">${escapeHtml(s.label)}</button>`).join("")}</div>
     <div id="update" class="update" hidden></div>
-    ${band(age)==="baby"?"":`<form class="find" id="find"><input id="q" type="text" placeholder="Найти в этом возрасте" autocomplete="off"><button class="btn" type="submit">Найти</button></form>`}
-    <p class="muted" id="status">Подбираем по возрасту…</p><div class="grid" id="grid"></div>`;
+    ${band(age)==="baby"?"":`<form class="find" id="find"><input id="q" type="text" placeholder="${escapeHtml(t("findPh"))}" autocomplete="off"><button class="btn" type="submit">${escapeHtml(t("find"))}</button></form>`}
+    <p class="muted" id="status">${escapeHtml(tagList().length?t("pickingTags"):t("picking"))}</p><div class="grid" id="grid"></div>`;
   $("parent").onclick=openParent;
   document.querySelectorAll(".chip").forEach(btn=>{
     btn.onclick=()=>{
@@ -509,34 +718,33 @@ async function renderShelf(){
 async function fill(q){
   const status=$("status");
   if(!status) return;
-  status.textContent="Подбираем по возрасту…";
-  try { await load(q); } catch(e){ status.textContent="Каталог не открылся. Проверьте сеть."; return; }
+  status.textContent=(!q && tagList().length)?t("pickingTags"):t("picking");
+  try { await load(q); } catch(e){ status.textContent=t("netErr"); return; }
   if(!state.videos.length){
-    status.textContent=state.section==="all"
-      ? "Для этого возраста сейчас нет подходящих роликов. Проверьте сеть."
-      : "В этом разделе для возраста ничего не подошло. Откройте «Всё» или другой раздел.";
+    status.textContent=(!q && tagList().length)?t("emptyTags"):(state.section==="all" ? t("emptyAll") : t("emptySec"));
   } else {
-    const head=learned()
-      ? "Плейлист по тому, что уже досмотрели. "
-      : "Досмотренное запоминается и собирает следующий плейлист. ";
-    let tail="Рекламные ролики не берём.";
-    if(!state.yt && !state.vk) tail+=" Сейчас RuTube. YouTube для детей и VK — в разделе родителя.";
-    else if(state.yt && state.ytUp===false) tail+=" YouTube сейчас недоступен.";
+    const head=learned() ? t("playlistOn") : t("playlistOff");
+    let tail=t("noAds")+t("shelfNote");
+    if(state.yt && state.ytUp===false) tail+=t("ytDown");
     status.textContent=head+tail;
   }
-  $("grid").innerHTML=state.videos.map((v,i)=>`<button class="card" data-i="${i}"><img alt="" src="${escapeHtml(v.thumbnail)}"><b>${escapeHtml(v.title)}</b><span>${escapeHtml(v.source)}${v.author?" · "+escapeHtml(v.author):""}</span></button>`).join("");
+  $("grid").innerHTML=state.videos.map((v,i)=>`<button class="card" data-i="${i}"><div class="shot">${v.thumbnail?`<img alt="" src="${escapeHtml(v.thumbnail)}">`:""}</div><b>${escapeHtml(v.title)}</b><span>${escapeHtml(v.source)}${v.author?" · "+escapeHtml(v.author):""}</span></button>`).join("");
   [...document.querySelectorAll(".card")].forEach(btn=>{
     const img=btn.querySelector("img");
     if(img && !img.getAttribute("src")) img.remove();
     img && (img.onerror=()=>img.remove());
-    btn.onclick=()=>openVideo(state.videos[Number(btn.dataset.i)], "pick");
+    btn.onmouseenter=()=>armPreview(btn);
+    btn.onmouseleave=()=>{ clearTimeout(state.preview); const fr=btn.querySelector("iframe"); if(fr) fr.remove(); };
+    btn.onfocus=()=>armPreview(btn);
+    btn.onblur=()=>{ const fr=btn.querySelector("iframe"); if(fr) fr.remove(); };
+    btn.onclick=()=>{ clearPreviews(); openVideo(state.videos[Number(btn.dataset.i)], "pick"); };
   });
   const first=document.querySelector(".card");
   if(first) first.focus();
 }
 function pickNext(cur, pool){
   const age=ageMonths(state.dob);
-  const list=(pool&&pool.length?pool:state.videos).filter(v=>v && v.id!==cur.id && allowed(v, age));
+  const list=(pool&&pool.length?pool:state.videos).filter(v=>v && v.id!==cur.id && keepVideo(v, age));
   const fresh=list.filter(v=>state.taste.finished.indexOf(v.id)<0);
   const use=fresh.length?fresh:list;
   use.sort((a,b)=>(score(cur,b)+tasteOf(b))-(score(cur,a)+tasteOf(a)));
@@ -551,46 +759,6 @@ function settle(kind){
   else if(state.played<15) bump(state.current, -2, false);
   else if(state.played>=40) bump(state.current, 1, false);
 }
-function listenFrame(){
-  const frame=$("frame");
-  const send=()=>{
-    try {
-      const w=frame.contentWindow;
-      if(!w) return;
-      w.postMessage(JSON.stringify({event:"listening", id:1}), "*");
-    } catch(e) {}
-  };
-  frame.onload=()=>{ send(); setTimeout(send, 700); };
-}
-function setFull(on){
-  $("player").classList.toggle("bare", !!on);
-  const btn=$("fullV");
-  if(btn){
-    btn.textContent=on?"▤":"⛶";
-    btn.setAttribute("aria-label", on?"Показать кнопки":"На весь экран");
-  }
-}
-function watchChrome(on){
-  try { if(window.AndroidBridge && AndroidBridge.setImmersive) AndroidBridge.setImmersive(!!on); } catch(e) {}
-}
-function clearCountdown(){
-  state.count=null;
-  state.pending=null;
-  $("ntext").textContent="";
-  $("stay").hidden=true;
-}
-function goVideo(dir){
-  if(!state.current) return;
-  clearCountdown();
-  const i=state.videos.findIndex(v=>v.id===state.current.id);
-  let target=null;
-  if(i>=0){
-    const j=i+dir;
-    if(j>=0 && j<state.videos.length) target=state.videos[j];
-  }
-  if(!target && dir>0) target=pickNext(state.current, state.videos);
-  if(target) openVideo(target, "auto");
-}
 function openVideo(v, why){
   if(!v) return;
   if(state.current && state.current.id!==v.id) settle("close");
@@ -602,73 +770,69 @@ function openVideo(v, why){
   state.held=false;
   state.pending=null;
   if(why==="pick") bump(v, 1, false);
+  clearPreviews();
   $("ptitle").textContent=v.title;
-  $("ntext").textContent="";
-  $("stay").hidden=true;
-  const frame=$("frame");
-  listenFrame();
-  frame.src=v.embed;
-  $("player").style.display="flex";
-  $("player").classList.add("fs");
-  $("player").classList.remove("bare");
-  watchChrome(true);
+  $("frame").src=playUrl(v);
+  $("player").style.display="block";
+  $("next").hidden=true;
   clearInterval(state.timer);
+  enterNativeFull();
+  $("frame").onload=function(){
+    enterNativeFull();
+    try {
+      this.contentWindow.postMessage(JSON.stringify({event:"listening", id:1}), "*");
+    } catch(e) {}
+  };
   state.timer=setInterval(()=>{
     if(document.visibilityState!=="visible" || !state.current || state.held) return;
     state.played++;
-    const dur=secondsOf(state.current.duration);
-    if(dur>=20 && state.played>=dur-1) beginNext();
+    const dur=v.duration||0;
+    if(dur>=30 && state.played>=dur) beginNext();
   },1000);
 }
 function beginNext(){
   if(state.held || state.count!==null || !state.current) return;
-  const i=state.videos.findIndex(v=>v.id===state.current.id);
-  const seq=i>=0 && i<state.videos.length-1 ? state.videos[i+1] : null;
-  state.pending=seq || pickNext(state.current, state.videos);
-  if(!state.pending) return;
-  state.count=4;
-  $("player").classList.remove("fs");
-  $("player").classList.remove("bare");
-  $("stay").hidden=false;
+  state.pending=pickNext(state.current, state.videos);
+  state.count=5;
+  $("next").hidden=false;
   tick();
 }
 function tick(){
   if(state.count===null || !state.current || state.held) return;
-  const name=state.pending?state.pending.title:"следующий ролик";
-  $("ntext").textContent="Дальше через "+state.count+" с: "+name;
+  const name=state.pending?state.pending.title:t("similar");
+  $("ntext").textContent=t("nextIn")+" "+state.count+" с: "+name;
   if(state.count<=0){ playNext(); return; }
   setTimeout(()=>{ if(state.count===null) return; state.count--; tick(); },1000);
 }
-function playNext(){
+async function playNext(){
   const cur=state.current;
   if(!cur || $("player").style.display!=="flex") return;
   if(!state.settled){ state.settled=true; bump(cur, 3, true); }
-  const announced=state.pending && state.pending.id!==cur.id ? state.pending : null;
-  const i=state.videos.findIndex(v=>v.id===cur.id);
-  const seq=i>=0 && i<state.videos.length-1 ? state.videos[i+1] : null;
-  const next=announced || seq || pickNext(cur, state.videos);
-  clearCountdown();
+  let pool=state.videos;
+  if(cur.id.startsWith("rutube:")){
+    const extra=await rutube("https://rutube.ru/api/video/recommendation/"+encodeURIComponent(cur.id.slice(7))+"/");
+    if(extra.length) pool=extra.concat(state.videos);
+  }
+  const announced=state.pending && state.pending.id!==cur.id && keepVideo(state.pending, ageMonths(state.dob)) ? state.pending : null;
+  const next=announced || pickNext(cur, pool);
+  state.pending=null;
   if(next) openVideo(next, "auto"); else closePlayer();
 }
 function closePlayer(){
   settle("close");
   clearInterval(state.timer);
-  state.current=null;
-  clearCountdown();
+  state.current=null; state.count=null; state.pending=null;
   $("frame").src="about:blank";
-  $("player").classList.remove("fs");
-  $("player").classList.remove("bare");
   $("player").style.display="none";
-  watchChrome(false);
+  $("next").hidden=true;
+  if(document.fullscreenElement){ try { document.exitFullscreen(); } catch(e) {} }
+  try { if(window.AndroidBridge && AndroidBridge.setImmersive) AndroidBridge.setImmersive(false); } catch(e) {}
 }
 $("close").onclick=closePlayer;
-$("prevV").onclick=()=>goVideo(-1);
-$("nextV").onclick=()=>goVideo(1);
-$("fullV").onclick=()=>setFull(!$("player").classList.contains("bare"));
-$("showUi").onclick=()=>setFull(false);
 $("stay").onclick=()=>{
   state.held=true;
-  clearCountdown();
+  state.count=null;
+  $("next").hidden=true;
   if(state.current) bump(state.current, 2, false);
 };
 window.addEventListener("message", e=>{
@@ -681,18 +845,17 @@ window.addEventListener("message", e=>{
   if(/ad/i.test(type)) return;
   const st=data.data&&data.data.state;
   if(data.info===1 || st==="playing" || st==="play") state.sawPlay=true;
-  const info=data.info!==undefined?data.info:(data.data&&data.data.info);
-  const ended=(type==="onStateChange" && (info===0 || info==="0")) || st==="ended" || st==="complete" || st==="stopped" || type==="player:playComplete" || type==="ended";
-  if(!ended || state.held || !state.current) return;
-  if(state.played<8) return;
+  const ended=(type==="onStateChange" && data.info===0) || st==="ended" || st==="complete" || type==="player:playComplete";
+  if(!ended || !state.sawPlay || state.held || !state.current) return;
+  if(state.played<12) return;
+  const dur=state.current.duration||0;
+  if(dur>=30 && state.played<dur*0.7) return;
+  if(dur<30 && state.played<45) return;
   beginNext();
 });
 window.zvezdaBack=function(){
   if($("sheet").style.display==="flex"){ $("sheet").style.display="none"; return true; }
-  if(state.current){
-    if($("player").classList.contains("bare")){ setFull(false); return true; }
-    closePlayer(); return true;
-  }
+  if(state.current){ closePlayer(); return true; }
   if(window.AndroidBridge) AndroidBridge.finishApp();
   return true;
 };
@@ -700,12 +863,12 @@ function openParent(){
   const a=4+Math.floor(Math.random()*5), b=4+Math.floor(Math.random()*5);
   let answer="";
   $("sheet").style.display="flex";
-  $("sheetbox").innerHTML=`<h2>Для родителя</h2><p>Сколько будет ${a} × ${b}?</p><p id="ansLine" style="font-size:28px;margin:8px 0"> </p><div class="pad" id="pad"></div><div class="stack"><button class="btn ghost" id="sheetClose" type="button">Закрыть</button></div>`;
+  $("sheetbox").innerHTML=`<h2>${escapeHtml(t("parentTitle"))}</h2><p>${escapeHtml(t("math"))} ${a} × ${b}?</p><p id="ansLine" style="font-size:28px;margin:8px 0"> </p><div class="pad" id="pad"></div><div class="stack"><button class="btn ghost" id="sheetClose" type="button">${escapeHtml(t("close"))}</button></div>`;
   const pad=$("pad");
   "1234567890⌫".split("").forEach(ch=>{
     const btn=document.createElement("button");
     btn.type="button";
-    btn.textContent=ch==="⌫"?"Стереть":ch;
+    btn.textContent=ch==="⌫"?t("erase"):ch;
     btn.onclick=()=>{
       answer=ch==="⌫"?answer.slice(0,-1):(answer+ch).slice(0,3);
       $("ansLine").textContent=answer||" ";
@@ -717,60 +880,90 @@ function openParent(){
   pad.querySelector("button").focus();
 }
 function showParentForm(){
-  const vkUrl="https://oauth.vk.com/authorize?client_id=ВАШ_ID&display=page&redirect_uri=https://oauth.vk.com/blank.html&scope=video,offline&response_type=token&v=5.199";
-  $("sheetbox").innerHTML=`<h2>Для родителя</h2>
-    <label for="yt">Ключ YouTube Data API</label>
+  $("sheetbox").innerHTML=`<h2>${escapeHtml(t("parentTitle"))}</h2>
+    <p class="muted">${escapeHtml(t("langUi"))}</p>
+    <div class="langs">
+      <button type="button" class="pick${state.lang==="ru"?" on":""}" id="langRu">Русский</button>
+      <button type="button" class="pick${state.lang==="be"?" on":""}" id="langBe">Беларуская</button>
+    </div>
+    <label for="tags">${escapeHtml(t("tagsLabel"))}</label>
+    <textarea id="tags" rows="3" placeholder="${escapeHtml(t("tagsPh"))}">${escapeHtml(state.tags)}</textarea>
+    <p class="muted">${escapeHtml(t("tagsHint"))}</p>
+    <label for="yt">${escapeHtml(t("ytLabel"))}</label>
     <input id="yt" type="text" value="${escapeHtml(state.yt)}" autocomplete="off">
-    <label for="vk">Токен VK</label>
+    <label for="vk">${escapeHtml(t("vkLabel"))}</label>
     <input id="vk" type="password" value="${escapeHtml(state.vk)}" autocomplete="off">
-    <p class="muted">Ключи остаются на устройстве и нужны только для поиска. RuTube работает без них. На телевизоре ключ удобнее ввести с телефона.</p>
-    <details class="help">
-      <summary>Как получить ключ YouTube</summary>
-      <ol>
-        <li>Откройте console.cloud.google.com и войдите во взрослый аккаунт Google.</li>
-        <li>Создайте проект. В библиотеке API включите YouTube Data API v3.</li>
-        <li>Учётные данные, создать ключ API. Ограничьте его этой API, если сайт предлагает.</li>
-        <li>Скопируйте ключ в поле выше и нажмите «Сохранить». Сторонние сайты для ключа не нужны.</li>
-      </ol>
-      <p class="muted">Берём только ролики с пометкой «для детей». Обычные видео YouTube в полку не попадают.</p>
-    </details>
-    <details class="help">
-      <summary>Как получить токен VK</summary>
-      <ol>
-        <li>Откройте dev.vk.com, создайте приложение типа Standalone и скопируйте его ID.</li>
-        <li>Подставьте ID вместо ВАШ_ID в ссылку ниже и откройте её в браузере.</li>
-        <li>Разрешите доступ. На странице blank.html скопируйте access_token: от знака равно до знака амперсанда.</li>
-        <li>Вставьте токен в поле выше. Не берите токен с чужих сайтов.</li>
-      </ol>
-      <code>${escapeHtml(vkUrl)}</code>
-    </details>
+    <p class="muted" id="authNote">${escapeHtml([state.vkUser?t("vkIn"):"", state.ytUser?t("ytIn"):""].filter(Boolean).join(" · "))}</p>
+    <p class="muted">${escapeHtml(t("keysHint"))}</p>
     <div class="stack">
-      <button class="btn" id="save" type="button">Сохранить</button>
-      <button class="btn ghost" id="reset" type="button">Сменить дату</button>
-      <button class="btn ghost" id="sheetClose" type="button">Закрыть</button>
+      <button class="btn" id="connectVk" type="button">${escapeHtml(t("connectVk"))}</button>
+      <button class="btn" id="connectYt" type="button">${escapeHtml(t("connectYt"))}</button>
+      <button class="btn ghost" id="pasteYt" type="button">${escapeHtml(t("pasteYt"))}</button>
+      <button class="btn ghost" id="pasteVk" type="button">${escapeHtml(t("pasteVk"))}</button>
+      <button class="btn" id="save" type="button">${escapeHtml(t("save"))}</button>
+      <button class="btn ghost" id="reset" type="button">${escapeHtml(t("changeDob"))}</button>
+      <button class="btn ghost" id="sheetClose" type="button">${escapeHtml(t("close"))}</button>
     </div>`;
+  $("langRu").onclick=()=>{ state.lang="ru"; writeKey("lang","ru"); showParentForm(); };
+  $("langBe").onclick=()=>{ state.lang="be"; writeKey("lang","be"); showParentForm(); };
+  $("connectVk").onclick=()=>connect("vk");
+  $("connectYt").onclick=()=>connect("yt");
+  $("pasteYt").onclick=()=>pasteInto("yt");
+  $("pasteVk").onclick=()=>pasteInto("vk");
   $("save").onclick=()=>{
-    state.yt=$("yt").value.trim(); state.vk=$("vk").value.trim();
+    saveTags($("tags")?$("tags").value:"");
+    state.yt=extractYt($("yt").value)||$("yt").value.trim();
+    state.vk=extractVk($("vk").value)||$("vk").value.trim();
     writeKey("yt", state.yt); writeKey("vk", state.vk);
     $("sheet").style.display="none";
     renderShelf();
   };
   $("reset").onclick=()=>{ dropKey("dob"); state.dob=""; $("sheet").style.display="none"; renderGate(); };
   $("sheetClose").onclick=()=>{ $("sheet").style.display="none"; };
-  $("yt").focus();
+  $("connectVk").focus();
 }
+function connect(kind){
+  try {
+    if(window.AndroidBridge && AndroidBridge.openAuth){ AndroidBridge.openAuth(kind); return; }
+  } catch(e) {}
+  const url=kind==="vk"?"https://vk.com/login":"https://accounts.google.com/ServiceLogin?hl=ru&service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Ffeed%2Flibrary&flowName=GlifWebSignIn&flowEntry=ServiceLogin";
+  window.open(url, "_blank");
+}
+function pasteInto(kind){
+  let text="";
+  try { if(window.AndroidBridge && AndroidBridge.clip) text=AndroidBridge.clip()||""; } catch(e) {}
+  const input=$(kind);
+  const clean=kind==="yt"?extractYt(text):extractVk(text);
+  if(input && clean) input.value=clean;
+}
+window.zvezdaUser=function(kind){
+  if(kind==="vk"){ state.vkUser=true; writeKey("vkuser","1"); }
+  if(kind==="yt"){ state.ytUser=true; writeKey("ytuser","1"); }
+  const note=$("authNote");
+  if(note) note.textContent=[state.vkUser?t("vkIn"):"", state.ytUser?t("ytIn"):""].filter(Boolean).join(" · ");
+};
+window.zvezdaAuth=function(kind, value){
+  const raw=String(value||"");
+  if(kind==="yt" && raw.indexOf("ya29.")===0){
+    state.ytUser=true;
+    writeKey("ytuser","1");
+    const note=$("authNote");
+    if(note) note.textContent=t("ytIn");
+    return;
+  }
+  const clean=kind==="yt"?extractYt(raw):extractVk(raw);
+  if(!clean) return;
+  if(kind==="yt"){ state.yt=clean; writeKey("yt", clean); }
+  else { state.vk=clean; writeKey("vk", clean); }
+  const input=$(kind);
+  if(input) input.value=clean;
+};
 document.addEventListener("keydown", e=>{
   if($("sheet").style.display==="flex"){
     if(e.key==="Escape") $("sheet").style.display="none";
     return;
   }
-  if(state.current){
-    if(e.key==="Escape" || e.key==="Backspace"){
-      if($("player").classList.contains("bare")) setFull(false); else closePlayer();
-    } else if(e.key==="ArrowRight" || e.key==="MediaTrackNext") goVideo(1);
-    else if(e.key==="ArrowLeft" || e.key==="MediaTrackPrevious") goVideo(-1);
-    return;
-  }
+  if(state.current){ if(e.key==="Escape" || e.key==="Backspace") closePlayer(); return; }
   const chips=[...document.querySelectorAll(".chip")];
   if(chips.includes(document.activeElement)){
     const i=chips.indexOf(document.activeElement);
@@ -809,9 +1002,9 @@ function paintUpdate(){
   if(!box) return;
   if(!state.updateUrl){ box.hidden=true; box.innerHTML=""; return; }
   box.hidden=false;
-  box.innerHTML=`<b>Доступна версия ${escapeHtml(state.updateTag)}</b>
-    <p class="muted">Файл ставится поверх этой установки. Дата рождения и плейлист остаются на устройстве.</p>
-    <button class="btn" id="doUpdate" type="button">Обновить поверх</button>`;
+  box.innerHTML=`<b>${escapeHtml(t("updateTitle"))} ${escapeHtml(state.updateTag)}</b>
+    <p class="muted">${escapeHtml(t("updateBody"))}</p>
+    <button class="btn" id="doUpdate" type="button">${escapeHtml(t("updateBtn"))}</button>`;
   $("doUpdate").onclick=()=>{
     try {
       if(window.AndroidBridge && AndroidBridge.openUpdate) AndroidBridge.openUpdate(state.updateUrl);
@@ -834,6 +1027,10 @@ async function boot(){
   state.dob=readKey("dob");
   state.yt=readKey("yt");
   state.vk=readKey("vk");
+  state.vkUser=readKey("vkuser")==="1";
+  state.ytUser=readKey("ytuser")==="1";
+  state.lang=readKey("lang")==="be"?"be":"ru";
+  state.tags=readKey("tags");
   state.taste=loadTaste();
   const now=new Date();
   const back=new Date(now.getFullYear()-4, now.getMonth(), now.getDate());
