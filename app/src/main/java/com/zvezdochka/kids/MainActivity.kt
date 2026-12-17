@@ -41,6 +41,8 @@ import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -84,8 +86,12 @@ class MainActivity : AppCompatActivity() {
 
     private val mediaHttp = vkNet.newBuilder()
         .callTimeout(0, TimeUnit.SECONDS)
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(40, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val response = chain.proceed(chain.request())
+            fixPlaylist(response.request.url, response)
+        }
         .build()
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -911,12 +917,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun vkMedia(video: JSONObject): JSONObject {
         val files = video.optJSONObject("files") ?: return JSONObject().put("mp4", "").put("hls", "")
-        var mp4 = ""
-        for (key in listOf("mp4_720", "mp4_480", "mp4_360", "mp4_1080", "mp4_240", "mp4_144")) {
+        val mp4s = JSONArray()
+        for (key in listOf("mp4_480", "mp4_360", "mp4_720", "mp4_240", "mp4_1080", "mp4_144")) {
             val url = files.optString(key)
-            if (url.startsWith("https://")) {
-                mp4 = url
-                break
+            if (url.startsWith("https://") && (0 until mp4s.length()).none { mp4s.optString(it) == url }) {
+                mp4s.put(url)
             }
         }
         val hlsNode = files.opt("hls") ?: files.opt("hls_ondemand")
@@ -928,7 +933,85 @@ class MainActivity : AppCompatActivity() {
             }
             else -> ""
         }
-        return JSONObject().put("mp4", mp4).put("hls", hls)
+        return JSONObject().put("mp4", mp4s.optString(0)).put("mp4s", mp4s).put("hls", hls)
+    }
+
+    private fun fixPlaylist(url: HttpUrl, response: Response): Response {
+        if (!response.isSuccessful) return response
+        val type = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
+        val link = url.toString()
+        val playlist = type.contains("mpegurl") || link.contains(".m3u8", ignoreCase = true)
+        if (!playlist) return response
+        val body = response.body ?: return response
+        val raw = try {
+            body.string()
+        } catch (_: Exception) {
+            return response
+        }
+        if (!raw.trimStart().startsWith("#EXTM3U")) {
+            val media = body.contentType() ?: "application/octet-stream".toMediaType()
+            return response.newBuilder()
+            .body(raw.toResponseBody(media))
+            .removeHeader("Content-Length")
+            .removeHeader("Content-Encoding")
+            .build()
+        }
+        val fixed = signPlaylist(url, raw)
+        val mediaType = "application/vnd.apple.mpegurl".toMediaType()
+        return response.newBuilder()
+            .body(fixed.toResponseBody(mediaType))
+            .removeHeader("Content-Length")
+            .removeHeader("Content-Encoding")
+            .build()
+    }
+
+    private fun signPlaylist(base: HttpUrl, text: String): String {
+        val query = base.encodedQuery ?: return text
+        if (query.isBlank()) return text
+        val lines = text.split('\n')
+        val out = StringBuilder()
+        for (i in lines.indices) {
+            if (i > 0) out.append('\n')
+            val line = lines[i].trimEnd('\r')
+            val raw = line.trim()
+            if (raw.isEmpty()) {
+                out.append(line)
+                continue
+            }
+            if (raw.startsWith("#")) {
+                out.append(signTag(base, line, query))
+                continue
+            }
+            if (raw.startsWith("http://") || raw.startsWith("https://")) {
+                out.append(line)
+                continue
+            }
+            val resolved = base.resolve(raw)
+            if (resolved == null || !resolved.encodedQuery.isNullOrBlank()) {
+                out.append(if (resolved == null) line else resolved.toString())
+                continue
+            }
+            out.append(resolved.newBuilder().encodedQuery(query).build().toString())
+        }
+        return out.toString()
+    }
+
+    private fun signTag(base: HttpUrl, line: String, query: String): String {
+        val mark = "URI=\""
+        val at = line.indexOf(mark)
+        if (at < 0) return line
+        val start = at + mark.length
+        val end = line.indexOf('"', start)
+        if (end <= start) return line
+        val raw = line.substring(start, end)
+        if (raw.startsWith("http://") || raw.startsWith("https://")) return line
+        val resolved = base.resolve(raw) ?: return line
+        val fixed = if (resolved.encodedQuery.isNullOrBlank()) {
+            resolved.newBuilder().encodedQuery(query).build().toString()
+        } else {
+            resolved.toString()
+        }
+        return line.substring(0, start) + fixed + line.substring(end)
     }
 
     private fun vkPlayer(video: JSONObject): String {
@@ -1423,7 +1506,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun vkPlay(spec: String) {
-            if (::film.isInitialized) film.openEmbed(spec)
+            if (::film.isInitialized) film.open(spec)
         }
 
         @JavascriptInterface
