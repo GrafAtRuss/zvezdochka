@@ -177,7 +177,7 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк|новост|сармат|ракет|пол[её] боя|военн|коммент\.фм/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.29";
+const APP_VERSION="1.0.30";
 const HIST_KEY="c4e8a1b09f6d2745ab31e0c87d5f2a64";
 const HIST_BASE="https://xn----8sbgknpmsdm.xn--p1ai/index.php?option=com_zvhistory";
 const $=id=>document.getElementById(id);
@@ -1359,6 +1359,9 @@ function stopNative(){
 function playVk(v, start, token){
   stopFilm();
   state.htmlVk=false;
+  const freshMedia=resolveVkMedia(v);
+  if(freshMedia.mp4) v.file=freshMedia.mp4;
+  if(freshMedia.hls) v.hls=freshMedia.hls;
   const queue=[];
   const pushUrl=function(url, kind){
     if(!/^https:\/\//.test(url||"")) return;

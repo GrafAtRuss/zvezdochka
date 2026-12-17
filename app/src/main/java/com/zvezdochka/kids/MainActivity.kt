@@ -187,8 +187,12 @@ class MainActivity : AppCompatActivity() {
                             .header("Accept", "application/json, */*")
                             .header(
                                 "User-Agent",
-                                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
-                                    "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                                if (url.startsWith("https://api.vk.com/")) {
+                                    "Mozilla/5.0"
+                                } else {
+                                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
+                                        "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                                }
                             )
                             .header(
                                 "Referer",
@@ -309,10 +313,7 @@ class MainActivity : AppCompatActivity() {
         return try {
             val builder = Request.Builder()
                 .url(request.url.toString())
-                .header(
-                    "User-Agent",
-                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-                )
+                .header("User-Agent", "Mozilla/5.0")
                 .header("Referer", "https://vk.com/")
                 .header("Origin", "https://vk.com")
                 .header("Accept", "*/*")
@@ -1070,7 +1071,13 @@ class MainActivity : AppCompatActivity() {
         ).execute().use { it.body?.string().orEmpty() }
         val item = JSONObject(text).optJSONObject("response")?.optJSONArray("items")?.optJSONObject(0) ?: return ""
         val media = vkMedia(item)
-        return if (media.optString("mp4").startsWith("https://") || media.optString("hls").startsWith("https://")) {
+        val player = vkPlayer(item)
+        if (player.contains("hash=")) media.put("player", player)
+        return if (
+            media.optString("mp4").startsWith("https://") ||
+            media.optString("hls").startsWith("https://") ||
+            media.optString("player").contains("hash=")
+        ) {
             media.toString()
         } else {
             ""
@@ -1400,6 +1407,11 @@ class MainActivity : AppCompatActivity() {
                 return "{\"ok\":true,\"queued\":true}"
             }
             return historyCall(id, "pull", "")
+        }
+
+        @JavascriptInterface
+        fun vkPlay(spec: String) {
+            if (::film.isInitialized) film.openEmbed(spec)
         }
 
         @JavascriptInterface

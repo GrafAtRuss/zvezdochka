@@ -23,8 +23,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
+import android.webkit.WebViewClient
 import android.os.Handler
 import android.os.Looper
+import java.util.Locale
 
 @UnstableApi
 class FilmStage(
@@ -44,8 +50,12 @@ class FilmStage(
     private var acceptError = false
     private var pendingSeek = -1L
     private var playingUrl = ""
+    private var embedWeb: WebView? = null
+    private var embedOn = false
+    private var bottomBar: LinearLayout? = null
+    private var sideNav: LinearLayout? = null
     private val hideChrome = Runnable {
-        if (player?.isPlaying == true) chrome?.visibility = View.GONE
+        if (!embedOn && player?.isPlaying == true) chrome?.visibility = View.GONE
     }
     private val tick = object : Runnable {
         override fun run() {
@@ -72,6 +82,31 @@ class FilmStage(
         overlay.visibility = View.GONE
         overlay.isClickable = false
         overlay.isFocusable = false
+        val page = WebView(activity)
+        page.setBackgroundColor(Color.BLACK)
+        page.visibility = View.GONE
+        @android.annotation.SuppressLint("SetJavaScriptEnabled")
+        page.settings.javaScriptEnabled = true
+        page.settings.domStorageEnabled = true
+        page.settings.mediaPlaybackRequiresUserGesture = false
+        page.settings.javaScriptCanOpenWindowsAutomatically = false
+        page.settings.userAgentString = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(page, true)
+        page.addJavascriptInterface(EmbedBridge(), "VkHost")
+        page.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (!request.isForMainFrame) return false
+                val host = request.url.host?.lowercase(Locale.ROOT) ?: return true
+                return !(host == "vk.com" || host.endsWith(".vk.com") || host == "vkvideo.ru" || host.endsWith(".vkvideo.ru") || host == "vk.ru" || host.endsWith(".vk.ru"))
+            }
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame && embedOn) emit("error")
+            }
+        }
+        overlay.addView(page, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        embedWeb = page
         root.addView(
             overlay,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
@@ -96,6 +131,19 @@ class FilmStage(
         titleLp.marginStart = dp(12)
         top.addView(back)
         top.addView(title, titleLp)
+        val side = LinearLayout(activity)
+        side.orientation = LinearLayout.HORIZONTAL
+        val prevTop = button("◀")
+        prevTop.contentDescription = "Предыдущий"
+        prevTop.setOnClickListener { deck("prev") }
+        val nextTop = button("▶|")
+        nextTop.contentDescription = "Следующий"
+        nextTop.setOnClickListener { deck("next") }
+        side.addView(prevTop)
+        side.addView(nextTop)
+        side.visibility = View.GONE
+        top.addView(side)
+        sideNav = side
         overlay.addView(top, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
 
         val bottom = LinearLayout(activity)
@@ -154,6 +202,7 @@ class FilmStage(
         val bottomLp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
         bottomLp.gravity = Gravity.BOTTOM
         overlay.addView(bottom, bottomLp)
+        bottomBar = bottom
         chrome = overlay
         titleView = title
         timeView = time
@@ -191,7 +240,7 @@ class FilmStage(
             }
             val origin = referer.trimEnd('/')
             val http = DefaultHttpDataSource.Factory()
-                .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
+                .setUserAgent("Mozilla/5.0")
                 .setDefaultRequestProperties(
                     mapOf(
                         "Referer" to if (referer.endsWith("/")) referer else "$referer/",
@@ -205,6 +254,10 @@ class FilmStage(
                 .setReadTimeoutMs(60000)
             val current = player ?: return@runOnUiThread
             playingUrl = url
+            embedOn = false
+            embedWeb?.visibility = View.GONE
+            bottomBar?.visibility = View.VISIBLE
+            sideNav?.visibility = View.GONE
             current.setMediaSource(
                 DefaultMediaSourceFactory(http).createMediaSource(
                     MediaItem.Builder().setUri(url).setMimeType(mime).build()
@@ -219,8 +272,61 @@ class FilmStage(
         }
     }
 
+    fun openEmbed(spec: String) {
+        val json = try {
+            JSONObject(spec)
+        } catch (_: Exception) {
+            emit("error")
+            return
+        }
+        val embed = cleanEmbed(json.optString("embed"))
+        if (!embed.contains("hash=")) {
+            emit("error")
+            return
+        }
+        val title = json.optString("title")
+        val source = json.optString("source")
+        val color = parseColor(json.optString("color"))
+        val start = json.optDouble("start", 0.0)
+        activity.runOnUiThread {
+            ensure(color)
+            player?.playWhenReady = false
+            player?.pause()
+            playerView?.visibility = View.GONE
+            playingUrl = ""
+            acceptError = false
+            embedOn = true
+            titleView?.text = listOf(source, title).filter { it.isNotBlank() }.joinToString("\n")
+            bottomBar?.visibility = View.GONE
+            sideNav?.visibility = View.VISIBLE
+            val page = embedWeb ?: return@runOnUiThread
+            page.visibility = View.VISIBLE
+            chrome?.visibility = View.VISIBLE
+            val html = embedHtml(embed, start)
+            page.loadDataWithBaseURL(
+                "https://xn----8sbgknpmsdm.xn--p1ai/embed",
+                html,
+                "text/html",
+                "utf-8",
+                "https://xn----8sbgknpmsdm.xn--p1ai/embed"
+            )
+            poke()
+        }
+    }
+
     fun command(cmd: String, sec: Double) {
         activity.runOnUiThread {
+            if (embedOn) {
+                val js = when (cmd) {
+                    "play" -> "window.vkCmd&&window.vkCmd('play',0)"
+                    "pause" -> "window.vkCmd&&window.vkCmd('pause',0)"
+                    "seek" -> "window.vkCmd&&window.vkCmd('seek'," + sec + ")"
+                    else -> return@runOnUiThread
+                }
+                embedWeb?.evaluateJavascript(js, null)
+                poke()
+                return@runOnUiThread
+            }
             val current = player ?: return@runOnUiThread
             when (cmd) {
                 "play" -> {
@@ -243,8 +349,72 @@ class FilmStage(
 
     fun release() {
         handler.removeCallbacksAndMessages(null)
+        embedOn = false
+        embedWeb?.destroy()
+        embedWeb = null
         player?.release()
         player = null
+    }
+
+    private fun cleanEmbed(raw: String): String {
+        if (!raw.startsWith("https://")) return ""
+        val host = android.net.Uri.parse(raw).host?.lowercase(Locale.ROOT) ?: return ""
+        val allowed = host == "vk.com" || host.endsWith(".vk.com") || host == "vkvideo.ru" || host.endsWith(".vkvideo.ru")
+        if (!allowed) return ""
+        var link = raw.replace("https://vk.com/video_ext.php", "https://vkvideo.ru/video_ext.php")
+        link = link.replace(Regex("[&?]__ref=[^&]*"), "")
+        if (!link.contains("js_api=")) link += if (link.contains("?")) "&js_api=1" else "?js_api=1"
+        if (!link.contains("autoplay=")) link += "&autoplay=1"
+        if (!link.contains("hd=")) link += "&hd=2"
+        return link
+    }
+
+    private fun embedHtml(embed: String, start: Double): String {
+        val src = embed.replace("&", "&").replace("<", "<")
+        val seek = if (start > 1) start else 0.0
+        val resume = if (seek > 1) {
+            "setTimeout(function(){vkCmd('seek'," + seek + ");vkCmd('play',0);},900);"
+        } else {
+            ""
+        }
+        return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            "<style>html,body{margin:0;background:#000;height:100%}" +
+            "iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}</style>" +
+            "</head><body><iframe id=\"f\" src=\"" + src + "\" allow=\"autoplay; encrypted-media; fullscreen\" allowfullscreen></iframe>" +
+            "<script>function vkCmd(cmd,sec){var frame=document.getElementById('f');if(!frame||!frame.contentWindow)return;" +
+            "var msg=cmd==='seek'?{method:'seek',time:Number(sec)||0}:{method:cmd==='play'?'play':'pause'};" +
+            "try{frame.contentWindow.postMessage(msg,'*');}catch(e){}}" +
+            "window.vkCmd=vkCmd;window.addEventListener('message',function(e){var d=e.data;" +
+            "if(typeof d==='string'){try{d=JSON.parse(d);}catch(err){return;}}" +
+            "if(!d||typeof d!=='object'||!window.VkHost)return;" +
+            "var t=typeof d.time==='number'?d.time:(d.payload&&typeof d.payload.timestamp==='number'?d.payload.timestamp:null);" +
+            "var dur=typeof d.duration==='number'?d.duration:0;" +
+            "if(t!=null)VkHost.tick(t,dur);var ev=String(d.event||d.state||'');" +
+            "if(ev==='started'||ev==='resumed'||ev==='playing'||ev==='play')VkHost.state('play');" +
+            "if(ev==='paused'||ev==='pause')VkHost.state('pause');" +
+            "if(ev==='ended'||ev==='end')VkHost.state('ended');});" +
+            resume +
+            "</script></body></html>"
+    }
+
+    private inner class EmbedBridge {
+        @JavascriptInterface
+        fun tick(pos: Double, dur: Double) {
+            if (!embedOn) return
+            emit("time", pos, dur)
+        }
+
+        @JavascriptInterface
+        fun state(name: String) {
+            if (!embedOn) return
+            when (name) {
+                "play" -> emit("play")
+                "pause" -> emit("pause")
+                "ended" -> emit("ended")
+                "error" -> emit("error")
+            }
+        }
     }
 
     private fun ensure(color: Int) {
@@ -288,6 +458,7 @@ class FilmStage(
 
     private fun hide() {
         acceptError = false
+        embedOn = false
         playingUrl = ""
         handler.removeCallbacks(tick)
         handler.removeCallbacks(hideChrome)
@@ -295,6 +466,10 @@ class FilmStage(
         player?.stop()
         player?.clearMediaItems()
         playerView?.visibility = View.GONE
+        embedWeb?.loadUrl("about:blank")
+        embedWeb?.visibility = View.GONE
+        bottomBar?.visibility = View.VISIBLE
+        sideNav?.visibility = View.GONE
         chrome?.visibility = View.GONE
     }
 
