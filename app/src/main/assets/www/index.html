@@ -174,7 +174,7 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк|новост|сармат|ракет|пол[её] боя|военн|коммент\.фм/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.25";
+const APP_VERSION="1.0.26";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
 let state={dob:"", gender:"", yt:"", vk:"", vkid:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[],progress:{}}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0, filmOn:false, playToken:0, resume:0};
@@ -195,6 +195,9 @@ const I18N={
     vkHelp:"Откроется обычный вход ВКонтакте. Если VK пишет «слишком много попыток», это ограничение VK: подождите и не нажимайте вход снова, иначе пауза станет дольше. Ролики VK на полке появляются, когда вход удался или вставлен токен.",
     vkIn:"VK: вход выполнен", ytIn:"YouTube: вход выполнен",
     vkHist:"История просмотра общая для этого входа VK. Место остановки запоминается и на этом телефоне.",
+    histOk:"Общая история записана на сайт.",
+    histWait:"Место остановки хранится на телефоне и уходит на сайт по этому входу VK.",
+    resume:"Продолжить просмотр",
     updateTitle:"Доступна версия", updateBody:"Файл ставится поверх этой установки. Дата рождения и плейлист остаются на устройстве.", updateBtn:"Обновить поверх",
     nextIn:"Ещё одна история через", similar:"похожее", stay:"Хочу ещё это",
     quiet:"Тихий вечер", watch:"Что посмотрим", today:"Подборка на сегодня", foryou:"Для тебя",
@@ -220,6 +223,9 @@ const I18N={
     vkHelp:"Адкрыецца звычайны ўваход УКантакце. Калі VK піша «слишком много попыток», гэта абмежаванне VK: пачакайце і не націскайце ўваход зноў. Ролікі VK на паліцы з'яўляюцца, калі ўваход атрымаўся або ўстаўлены токен.",
     vkIn:"VK: уваход выкананы", ytIn:"YouTube: уваход выкананы",
     vkHist:"Гісторыя прагляду агульная для гэтага ўваходу VK. Месца прыпынку запамінаецца і на гэтым тэлефоне.",
+    histOk:"Агульная гісторыя запісана на сайт.",
+    histWait:"Месца прыпынку захоўваецца на тэлефоне і сыходзіць на сайт па гэтым уваходзе VK.",
+    resume:"Працягнуць прагляд",
     updateTitle:"Даступная версія", updateBody:"Файл ставіцца паверх гэтай усталявання. Дата нараджэння і плэйліст застаюцца на прыладзе.", updateBtn:"Абнавіць паверх",
     nextIn:"Яшчэ адна гісторыя праз", similar:"падобнае", stay:"Хачу яшчэ гэта",
     quiet:"Ціхі вечар", watch:"Што паглядзім", today:"Падборка на сёння", foryou:"Для цябе",
@@ -265,6 +271,7 @@ function saveTaste(t){
   const next={ tags:clipMap(t.tags), authors:clipMap(t.authors), finished:(t.finished||[]).slice(0,40), progress:clipProgress(t.progress!=null?t.progress:state.taste.progress) };
   writeKey("taste", JSON.stringify(next));
   state.taste=next;
+  if($("cont")) paintContinue();
   pushTaste();
 }
 function clipProgress(raw){
@@ -275,12 +282,19 @@ function clipProgress(raw){
     const t=Math.max(0, Math.floor(Number(row.t)||0));
     const d=Math.max(0, Math.floor(Number(row.d)||0));
     const at=Math.max(0, Math.floor(Number(row.at)||0));
-    if(t<5 || t>43200) return;
-    rows.push({id:id, t:t, d:Math.min(43200, d), at:at});
+    const title=String(row.title||"").replace(/\s+/g," ").trim().slice(0,120);
+    const source=String(row.source||"").replace(/\s+/g," ").trim().slice(0,24);
+    if(t<1 || t>43200) return;
+    rows.push({id:id, t:t, d:Math.min(43200, d), at:at, title:title, source:source});
   });
   rows.sort(function(a,b){ return (b.at||0)-(a.at||0); });
   const out={};
-  rows.slice(0,40).forEach(function(row){ out[row.id]={t:row.t, d:row.d, at:row.at}; });
+  rows.slice(0,40).forEach(function(row){
+    const item={t:row.t, d:row.d, at:row.at};
+    if(row.title) item.title=row.title;
+    if(row.source) item.source=row.source;
+    out[row.id]=item;
+  });
   return out;
 }
 function mergeProgress(a,b){
@@ -289,7 +303,16 @@ function mergeProgress(a,b){
   Object.keys(incoming).forEach(function(id){
     const row=incoming[id];
     const cur=out[id];
-    if(!cur || (row.at||0)>=(cur.at||0)) out[id]=row;
+    if(!cur || (row.at||0)>=(cur.at||0)){
+      if(cur){
+        if(!row.title && cur.title) row.title=cur.title;
+        if(!row.source && cur.source) row.source=cur.source;
+      }
+      out[id]=row;
+    } else {
+      if(!cur.title && row.title) cur.title=row.title;
+      if(!cur.source && row.source) cur.source=row.source;
+    }
   });
   return clipProgress(out);
 }
@@ -333,7 +356,9 @@ function pushTaste(){
     try {
       const raw=AndroidBridge.history("push", JSON.stringify({taste:state.taste}));
       const data=JSON.parse(raw||"{}");
+      if(data && data.queued) return;
       if(data && data.ok && data.taste) applyRemote(data.taste);
+      if(data && data.ok) state.hist="ok";
     } catch(e) {}
   }, 400);
 }
@@ -346,6 +371,7 @@ function syncHistory(){
     writeKey("vkid", id);
     const data=JSON.parse(AndroidBridge.history("pull","{}")||"{}");
     if(!data || !data.ok || !data.taste) return;
+    state.hist="ok";
     applyRemote(data.taste);
     if(JSON.stringify(state.taste)!==JSON.stringify(mergeTaste(data.taste, data.taste))){
       AndroidBridge.history("push", JSON.stringify({taste:state.taste}));
@@ -982,7 +1008,7 @@ async function renderShelf(){
     <div class="chips" id="chips">${sectionsFor(age).map(s=>`<button type="button" class="chip${s.id===state.section?" on":""}" data-sec="${s.id}">${escapeHtml(s.label)}</button>`).join("")}</div>
     <div id="update" class="update" hidden></div>
     ${band(age)==="baby"?"":`<form class="find" id="find"><input id="q" type="text" placeholder="${escapeHtml(t("findPh"))}" autocomplete="off"><button class="btn" type="submit">${escapeHtml(t("find"))}</button></form>`}
-    <p class="muted" id="status">${escapeHtml(tagList().length?t("pickingTags"):t("picking"))}</p><div class="grid" id="grid"></div>`;
+    <p class="muted" id="status">${escapeHtml(tagList().length?t("pickingTags"):t("picking"))}</p><div id="cont"></div><div class="grid" id="grid"></div>`;
   $("parent").onclick=openParent;
   document.querySelectorAll(".chip").forEach(btn=>{
     btn.onclick=()=>{
@@ -1011,7 +1037,8 @@ async function fill(q){
     status.textContent=head+tail;
   }
   $("grid").innerHTML=state.videos.map((v,i)=>`<button class="card" data-i="${i}"><div class="shot">${v.thumbnail?`<img alt="" src="${escapeHtml(v.thumbnail)}">`:""}</div><b>${escapeHtml(v.title)}</b><span>${escapeHtml(v.source)}${v.author?" · "+escapeHtml(v.author):""}</span></button>`).join("");
-  [...document.querySelectorAll(".card")].forEach(btn=>{
+  paintContinue();
+  [...document.querySelectorAll("#grid .card")].forEach(btn=>{
     const img=btn.querySelector("img");
     if(img && !img.getAttribute("src")) img.remove();
     img && (img.onerror=()=>img.remove());
@@ -1133,17 +1160,106 @@ function rememberSpot(){
   if(!v || state.settled) return;
   const t=Math.floor(Number(state.pos)||0);
   const d=Math.floor(Number(state.dur||v.duration)||0);
-  if(t<5) return;
+  if(t<1) return;
   const progress=Object.assign({}, state.taste.progress||{});
+  const prev=progress[v.id]||{};
+  const title=String(v.title||prev.title||"").replace(/\s+/g," ").trim().slice(0,120);
+  const source=String(v.source||prev.source||"").replace(/\s+/g," ").trim().slice(0,24);
   if(d>=30 && t>=d*0.92){
     if(!progress[v.id]) return;
     delete progress[v.id];
   } else {
-    const prev=progress[v.id];
-    if(prev && Math.abs((prev.t||0)-t)<4 && (prev.d||0)===d) return;
-    progress[v.id]={t:t, d:d, at:Math.floor(Date.now()/1000)};
+    if(prev && Math.abs((prev.t||0)-t)<4 && (prev.d||0)===d && prev.title===title) return;
+    progress[v.id]={t:t, d:d, at:Math.floor(Date.now()/1000), title:title, source:source};
   }
   saveTaste({tags:state.taste.tags, authors:state.taste.authors, finished:state.taste.finished, progress:progress});
+}
+function noteOpen(v){
+  if(!v || !v.id) return;
+  const progress=Object.assign({}, state.taste.progress||{});
+  const prev=progress[v.id]||{};
+  const t=Math.max(1, Math.floor(Number(state.pos)||0), state.taste.finished.indexOf(v.id)>=0?0:Math.floor(Number(prev.t)||0));
+  progress[v.id]={
+    t:t,
+    d:Math.floor(Number(state.dur||v.duration||prev.d)||0),
+    at:Math.floor(Date.now()/1000),
+    title:String(v.title||prev.title||"").replace(/\s+/g," ").trim().slice(0,120),
+    source:String(v.source||prev.source||"").replace(/\s+/g," ").trim().slice(0,24)
+  };
+  saveTaste({tags:state.taste.tags, authors:state.taste.authors, finished:state.taste.finished, progress:progress});
+}
+function paintContinue(){
+  const box=$("cont");
+  if(!box) return;
+  const rows=Object.keys(state.taste.progress||{}).map(function(id){
+    const row=state.taste.progress[id]||{};
+    return {id:id, t:row.t||0, d:row.d||0, at:row.at||0, title:row.title||"", source:row.source||""};
+  }).filter(function(row){ return row.title && row.t>=1 && state.taste.finished.indexOf(row.id)<0; })
+    .sort(function(a,b){ return b.at-a.at; }).slice(0,8);
+  state.cont=rows;
+  if(!rows.length){ box.innerHTML=""; return; }
+  box.innerHTML=`<p class="muted">${escapeHtml(t("resume"))}</p><div class="grid">`+rows.map(function(row,i){
+    return `<button class="card" type="button" data-c="${i}"><b>${escapeHtml(row.title)}</b><span>${escapeHtml(row.source||"")} · ${clock(row.t)}</span></button>`;
+  }).join("")+`</div>`;
+  box.querySelectorAll("[data-c]").forEach(function(btn){
+    btn.onclick=function(){
+      const row=state.cont[Number(btn.dataset.c)];
+      const video=videoFromMemory(row);
+      if(video) openVideo(video, "pick");
+    };
+  });
+}
+function videoFromMemory(row){
+  if(!row) return null;
+  const known=(state.videos||[]).find(function(item){ return item && item.id===row.id; });
+  if(known) return known;
+  const id=String(row.id||"");
+  const base={id:id, title:row.title, duration:row.d||0, tags:[], author:"", thumbnail:"", file:"", min:0};
+  if(id.indexOf("youtube:")===0) return Object.assign(base, {source:"YouTube", embed:"https://www.youtube.com/embed/"+id.slice(8)+"?rel=0&modestbranding=1&playsinline=1&autoplay=1&enablejsapi=1"});
+  if(id.indexOf("rutube:")===0) return Object.assign(base, {source:"RuTube", embed:"https://rutube.ru/play/embed/"+id.slice(7)+"?autoplay=1"});
+  if(id.indexOf("smotrim:")===0) return Object.assign(base, {source:"Смотрим", embed:"https://player.smotrim.ru/iframe/video/id/"+id.slice(8)+"/sid/smotrim/isPlay/true"});
+  if(id.indexOf("vk:")===0) return Object.assign(base, {source:"VK Видео", embed:""});
+  return null;
+}
+function bridgeMedia(url){
+  try {
+    if(window.AndroidBridge && AndroidBridge.media){
+      const wrapped=String(AndroidBridge.media(String(url||""))||"");
+      if(wrapped.indexOf("http://127.0.0.1:")===0) return wrapped;
+    }
+  } catch(e) {}
+  return url;
+}
+function resolveVkFile(v){
+  const key=String(v&&v.id||"").replace(/^vk:/,"");
+  if(!/^-?\d+_\d+$/.test(key)) return "";
+  try {
+    if(window.AndroidBridge && AndroidBridge.vkResolve) return String(AndroidBridge.vkResolve(key)||"");
+  } catch(e) {}
+  return "";
+}
+function playVk(v, start, token){
+  const attempt=function(file, fresh){
+    if(state.playToken!==token || !state.current || state.current.id!==v.id) return;
+    if(!/^https:\/\//.test(file||"")){
+      if(fresh){ state.paused=true; paintDeck(); showDeck(); return; }
+      attempt(resolveVkFile(v), true);
+      return;
+    }
+    const local=bridgeMedia(file);
+    playFilm(local || file, start, function(){
+      if(state.playToken!==token || !state.current || state.current.id!==v.id) return;
+      if(!fresh){
+        const again=resolveVkFile(v);
+        if(again && again!==file){ attempt(again, true); return; }
+      }
+      state.paused=true;
+      if($("pkick")) $("pkick").textContent=state.lang==="be"?"Не адкрылася":"Не открылось";
+      paintDeck();
+      showDeck();
+    });
+  };
+  attempt(v.file||"", false);
 }
 function playFilm(url, start, onFail){
   const film=$("film");
@@ -1249,6 +1365,7 @@ function openVideo(v, why){
   state.playToken=(state.playToken||0)+1;
   const token=state.playToken;
   if(why==="pick") bump(v, 1, false);
+  noteOpen(v);
   clearPreviews();
   $("close").textContent=state.lang==="be"?"Назад":"Назад";
   $("pkick").textContent=v.source||"";
@@ -1271,9 +1388,9 @@ function openVideo(v, why){
     if(state.playToken!==token || !state.current || state.current.id!==v.id) return;
     showIframe(v, start);
   };
-  if(sourceKind(v)==="vk" && /^https:\/\//.test(v.file||"")){
+  if(sourceKind(v)==="vk"){
     frame.src="about:blank";
-    playFilm(v.file, start, fallback);
+    playVk(v, start, token);
   } else if(sourceKind(v)==="smotrim"){
     frame.src="about:blank";
     smotrimStream(v).then(function(url){
@@ -1407,6 +1524,7 @@ window.addEventListener("message", e=>{
   beginNext();
 });
 document.addEventListener("visibilitychange", function(){ if(document.hidden) rememberSpot(); });
+window.zvezdaHist=function(ok){ state.hist=ok?"ok":"no"; };
 window.zvezdaBack=function(){
   if($("sheet").style.display==="flex"){ $("sheet").style.display="none"; return true; }
   if(state.current){ closePlayer(); return true; }
@@ -1453,7 +1571,7 @@ function showParentForm(){
     <label for="vk">${escapeHtml(t("vkLabel"))}</label>
     <input id="vk" type="password" value="${escapeHtml(state.vk)}" autocomplete="off">
     <p class="muted" id="authNote">${escapeHtml([state.vkUser?t("vkIn"):"", state.ytUser?t("ytIn"):""].filter(Boolean).join(" · "))}</p>
-    ${state.vkid?`<p class="muted">${escapeHtml(t("vkHist"))}</p>`:""}
+    ${state.vkid?`<p class="muted">${escapeHtml(state.hist==="ok"?t("histOk"):t("histWait"))}</p>`:""}
     <p class="muted">${escapeHtml(t("keysHint"))}</p>
     <div class="stack">
       <button class="btn" id="connectVk" type="button">${escapeHtml(t("connectVk"))}</button>
