@@ -66,6 +66,9 @@
   html.native-film, html.native-film body { background:transparent !important; }
   html.native-film #app, html.native-film .snow { visibility:hidden !important; }
   html.native-film #player, html.native-film #player .stage { background:transparent !important; }
+  html.native-film #frame, html.native-film #film, html.native-film #wake {
+    display:none !important; background:transparent !important;
+  }
   #player .stage { position:absolute; inset:0; }
   #player .stage iframe, #player .stage video, #wake { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; }
   #player .stage video { z-index:2; object-fit:contain; display:none; }
@@ -177,7 +180,7 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк|новост|сармат|ракет|пол[её] боя|военн|коммент\.фм/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.33";
+const APP_VERSION="1.0.34";
 const HIST_KEY="c4e8a1b09f6d2745ab31e0c87d5f2a64";
 const HIST_BASE="https://xn----8sbgknpmsdm.xn--p1ai/index.php?option=com_zvhistory";
 const $=id=>document.getElementById(id);
@@ -1241,6 +1244,8 @@ function stopFilm(){
   try { film.pause(); } catch(e) {}
   film.removeAttribute("src");
   film.style.display="none";
+  const frame=$("frame");
+  if(frame) frame.style.visibility="";
 }
 function resumeAt(v){
   const row=state.taste.progress && v && state.taste.progress[v.id];
@@ -1442,6 +1447,8 @@ function playFilm(url, start, onFail){
   if(!film || !/^https:\/\//.test(url||"")){ if(onFail) onFail(); return; }
   stopFilm();
   state.filmOn=true;
+  const frame=$("frame");
+  if(frame) frame.style.visibility="hidden";
   film.style.display="block";
   let failed=false;
   const fail=function(){

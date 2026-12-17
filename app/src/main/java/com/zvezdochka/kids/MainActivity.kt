@@ -186,7 +186,7 @@ class MainActivity : AppCompatActivity() {
                         ByteArrayInputStream(ByteArray(0))
                     )
                 }
-                if (isVkCdn(request)) return proxyVkCdn(request)
+                if (isVkCdn(request)) return null
                 if (isYoutubeEmbed(request) && !YtTunnel.on) {
                     return withReferer(request, "https://xn----8sbgknpmsdm.xn--p1ai/")
                 }

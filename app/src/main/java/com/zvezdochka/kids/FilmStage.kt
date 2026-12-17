@@ -86,8 +86,8 @@ class FilmStage(
     fun attach() {
         val view = activity.layoutInflater.inflate(R.layout.film_player, root, false) as PlayerView
         view.visibility = View.GONE
-        view.setOnClickListener { poke() }
-        root.addView(view)
+        view.setOnClickListener { }
+        root.addView(view, 0)
         playerView = view
         val overlay = FrameLayout(activity)
         overlay.visibility = View.GONE
@@ -295,11 +295,22 @@ class FilmStage(
             )
             current.prepare()
             current.playWhenReady = true
-            playerView?.visibility = View.VISIBLE
-            poke()
+            showPicture()
             handler.removeCallbacks(tick)
             handler.post(tick)
         }
+    }
+
+    private fun showPicture() {
+        val video = playerView ?: return
+        root.removeView(video)
+        root.addView(video, 0)
+        video.setBackgroundColor(Color.BLACK)
+        video.visibility = View.VISIBLE
+        chrome?.visibility = View.GONE
+        web.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        web.setBackgroundColor(Color.TRANSPARENT)
+        web.bringToFront()
     }
 
     fun openEmbed(spec: String) {
@@ -587,6 +598,8 @@ class FilmStage(
         player?.stop()
         player?.clearMediaItems()
         playerView?.visibility = View.GONE
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        web.setBackgroundColor(Color.TRANSPARENT)
         embedWeb?.loadUrl("about:blank")
         embedWeb?.visibility = View.GONE
         bottomBar?.visibility = View.VISIBLE
@@ -595,10 +608,7 @@ class FilmStage(
     }
 
     private fun poke() {
-        chrome?.visibility = View.VISIBLE
-        playBtn?.requestFocus()
-        handler.removeCallbacks(hideChrome)
-        if (player?.isPlaying == true) handler.postDelayed(hideChrome, 3500)
+        chrome?.visibility = View.GONE
     }
 
     private fun deck(cmd: String, sec: Double = 0.0) {
