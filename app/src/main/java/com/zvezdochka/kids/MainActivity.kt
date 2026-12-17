@@ -145,6 +145,9 @@ class MainActivity : AppCompatActivity() {
                 if (isYoutubeEmbed(request) && !YtTunnel.on) {
                     return withReferer(request, "https://xn----8sbgknpmsdm.xn--p1ai/")
                 }
+                if (isVkEmbed(request)) {
+                    return withReferer(request, "https://vk.com/")
+                }
                 val allowed = url.startsWith("https://rutube.ru/api/") ||
                     url.startsWith("https://www.googleapis.com/youtube/") ||
                     url.startsWith("https://api.vk.com/method/") ||
@@ -251,6 +254,15 @@ class MainActivity : AppCompatActivity() {
         val path = request.url.path ?: return false
         return (host == "www.youtube.com" || host == "youtube.com" || host == "www.youtube-nocookie.com") &&
             path.startsWith("/embed/")
+    }
+
+    private fun isVkEmbed(request: WebResourceRequest): Boolean {
+        if (!request.method.equals("GET", true)) return false
+        val host = request.url.host?.lowercase(Locale.ROOT) ?: return false
+        val path = request.url.path ?: ""
+        val vk = host == "vk.com" || host == "m.vk.com" || host == "vkvideo.ru" ||
+            host.endsWith(".vk.com") || host.endsWith(".vkvideo.ru")
+        return vk && path.contains("video_ext")
     }
 
     private fun withReferer(request: WebResourceRequest, referer: String): WebResourceResponse? {
@@ -728,22 +740,12 @@ class MainActivity : AppCompatActivity() {
         for (i in 0 until rows.length()) {
             if (out.length() >= 12) break
             val video = rows.optJSONObject(i)?.optJSONObject("video") ?: continue
-            if (video.optString("type") == "live") continue
-            if (video.optInt("content_restricted") != 0) continue
             val title = video.optString("title")
             if (!titleMatches(title, query)) continue
-            val owner = video.optLong("owner_id")
-            val id = video.optLong("id")
-            val key = "${owner}_$id"
-            if (owner == 0L || id <= 0 || !seen.add(key)) continue
-            out.put(
-                JSONObject()
-                    .put("owner", owner)
-                    .put("id", id)
-                    .put("title", title)
-                    .put("thumbnail", vkThumb(video.optJSONArray("image")))
-                    .put("duration", video.optInt("duration"))
-            )
+            val row = vkRow(video) ?: continue
+            val key = row.optLong("owner").toString() + "_" + row.optLong("id")
+            if (!seen.add(key)) continue
+            out.put(row)
         }
         return out.toString()
     }
@@ -763,19 +765,11 @@ class MainActivity : AppCompatActivity() {
             is JSONObject -> {
                 val title = node.optString("title")
                 val type = node.optString("type")
-                if (type == "video" && node.has("owner_id") && title.isNotBlank() && titleMatches(title, query) && node.optInt("content_restricted") == 0) {
-                    val owner = node.optLong("owner_id")
-                    val id = node.optLong("id")
-                    val key = "${owner}_$id"
-                    if (owner != 0L && id > 0 && seen.add(key)) {
-                        out.put(
-                            JSONObject()
-                                .put("owner", owner)
-                                .put("id", id)
-                                .put("title", title)
-                                .put("thumbnail", vkThumb(node.optJSONArray("image")))
-                                .put("duration", node.optInt("duration"))
-                        )
+                if (type == "video" && node.has("owner_id") && title.isNotBlank() && titleMatches(title, query)) {
+                    val row = vkRow(node)
+                    if (row != null) {
+                        val key = row.optLong("owner").toString() + "_" + row.optLong("id")
+                        if (seen.add(key)) out.put(row)
                     }
                 }
                 val keys = node.keys()
@@ -804,6 +798,44 @@ class MainActivity : AppCompatActivity() {
             }
         }
         return best
+    }
+
+    private fun vkFile(video: JSONObject): String {
+        val files = video.optJSONObject("files") ?: return ""
+        for (key in listOf("mp4_720", "mp4_480", "mp4_360", "mp4_1080", "mp4_240")) {
+            val url = files.optString(key)
+            if (url.startsWith("https://")) return url
+        }
+        return ""
+    }
+
+    private fun vkPlayer(video: JSONObject): String {
+        val raw = video.optString("player")
+        if (!raw.startsWith("https://")) return ""
+        return raw.replace("https://vk.com/video_ext.php", "https://vkvideo.ru/video_ext.php")
+            .replace(Regex("[&?]__ref=[^&]*"), "")
+    }
+
+    private fun vkRow(video: JSONObject): JSONObject? {
+        if (video.optString("type") == "live") return null
+        if (video.optInt("content_restricted") != 0) return null
+        val restriction = video.optJSONObject("restriction")
+        if (restriction != null && restriction.optInt("can_play", 1) == 0) return null
+        val title = video.optString("title")
+        val owner = video.optLong("owner_id")
+        val id = video.optLong("id")
+        if (title.isBlank() || owner == 0L || id <= 0L) return null
+        val file = vkFile(video)
+        val player = vkPlayer(video)
+        if (file.isBlank() && !player.contains("hash=")) return null
+        return JSONObject()
+            .put("owner", owner)
+            .put("id", id)
+            .put("title", title)
+            .put("thumbnail", vkThumb(video.optJSONArray("image")))
+            .put("duration", video.optInt("duration"))
+            .put("file", file)
+            .put("player", player)
     }
 
     private fun vkAnonymToken(): String {
@@ -866,20 +898,10 @@ class MainActivity : AppCompatActivity() {
         for (i in 0 until items.length()) {
             if (out.length() >= 12) break
             val item = items.optJSONObject(i) ?: continue
-            if (item.optInt("content_restricted") != 0) continue
             val title = item.optString("title")
             if (!titleMatches(title, query)) continue
-            val owner = item.optLong("owner_id")
-            val id = item.optLong("id")
-            if (title.isBlank() || owner == 0L || id <= 0) continue
-            out.put(
-                JSONObject()
-                    .put("owner", owner)
-                    .put("id", id)
-                    .put("title", title)
-                    .put("thumbnail", vkThumb(item.optJSONArray("image")))
-                    .put("duration", item.optInt("duration"))
-            )
+            val row = vkRow(item) ?: continue
+            out.put(row)
         }
         return out.toString()
     }
@@ -998,7 +1020,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun set(key: String, value: String) {
-            if (key.length > 40 || value.length > 20000) return
+            if (key.length > 40 || value.length > 80000) return
             prefs.edit().putString(key, value).apply()
         }
 

@@ -64,7 +64,8 @@
   .pick.on { background:var(--p); color:var(--on); border-color:transparent; }
   #player { position:fixed; inset:0; display:none; z-index:5; background:#000; color:#fff; }
   #player .stage { position:absolute; inset:0; }
-  #player .stage iframe, #wake { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; }
+  #player .stage iframe, #player .stage video, #wake { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; }
+  #player .stage video { z-index:2; object-fit:contain; display:none; }
   #wake { z-index:3; background:transparent; }
   .deck { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; justify-content:space-between; pointer-events:none; transition:opacity .2s; }
   .deck.hide { opacity:0; }
@@ -143,6 +144,7 @@
 <div id="player">
   <div class="stage">
     <iframe id="frame" title="Плеер" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+    <video id="film" playsinline webkit-playsinline preload="auto"></video>
     <button id="wake" type="button" aria-label="Показать плеер"></button>
     <div class="deck paused" id="deck">
       <div class="deck-top">
@@ -164,6 +166,7 @@
   </div>
 </div>
 <div id="sheet"><div class="box" id="sheetbox"></div></div>
+<script src="hls.min.js"></script>
 <script>
 const BABY=/малыш|колыбел|калых|форм|фигур|цвет|счита|счёт|цифр|алфавит|животн|жывёл|песен|песень|для самых малень|ползун|ясли|сортер|сортёр|пазл|песок|радуг|фрукт|овощ|дзіц|маляня/i;
 const PRESCHOOL=/мульт|сказк|казк|добр|песен|песень|танц|детск|дзіцяч|учим|развива|игруш|зоопарк|ферм/i;
@@ -171,10 +174,10 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк|новост|сармат|ракет|пол[её] боя|военн|коммент\.фм/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.24";
+const APP_VERSION="1.0.25";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
-let state={dob:"", gender:"", yt:"", vk:"", vkid:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0};
+let state={dob:"", gender:"", yt:"", vk:"", vkid:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[],progress:{}}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0, filmOn:false, playToken:0, resume:0};
 const I18N={
   ru:{
     brand:"Звёздочка", born:"Когда родился ребёнок", bornHint:"Дальше только ролики этого возраста, от 0 месяцев до 18 лет. Дата остаётся на устройстве. Стрелки пульта двигают фокус, OK подтверждает.",
@@ -191,7 +194,7 @@ const I18N={
     ytHelp:"Откроется вход в аккаунт YouTube. После входа страница закроется сама. Ленту и Shorts приложение не показывает. Ролики YouTube на полке ищутся и без этого входа и идут во встроенном плеере.",
     vkHelp:"Откроется обычный вход ВКонтакте. Если VK пишет «слишком много попыток», это ограничение VK: подождите и не нажимайте вход снова, иначе пауза станет дольше. Ролики VK на полке появляются, когда вход удался или вставлен токен.",
     vkIn:"VK: вход выполнен", ytIn:"YouTube: вход выполнен",
-    vkHist:"История просмотра общая для этого входа VK.",
+    vkHist:"История просмотра общая для этого входа VK. Место остановки запоминается и на этом телефоне.",
     updateTitle:"Доступна версия", updateBody:"Файл ставится поверх этой установки. Дата рождения и плейлист остаются на устройстве.", updateBtn:"Обновить поверх",
     nextIn:"Ещё одна история через", similar:"похожее", stay:"Хочу ещё это",
     quiet:"Тихий вечер", watch:"Что посмотрим", today:"Подборка на сегодня", foryou:"Для тебя",
@@ -216,7 +219,7 @@ const I18N={
     ytHelp:"Адкрыецца ўваход у акаўнт YouTube. Пасля ўваходу старонка закрыецца сама. Стужку і Shorts праграма не паказвае. Ролікі YouTube на паліцы шукаюцца і без гэтага ўваходу і ідуць ва ўбудаваным плэеры.",
     vkHelp:"Адкрыецца звычайны ўваход УКантакце. Калі VK піша «слишком много попыток», гэта абмежаванне VK: пачакайце і не націскайце ўваход зноў. Ролікі VK на паліцы з'яўляюцца, калі ўваход атрымаўся або ўстаўлены токен.",
     vkIn:"VK: уваход выкананы", ytIn:"YouTube: уваход выкананы",
-    vkHist:"Гісторыя прагляду агульная для гэтага ўваходу VK.",
+    vkHist:"Гісторыя прагляду агульная для гэтага ўваходу VK. Месца прыпынку запамінаецца і на гэтым тэлефоне.",
     updateTitle:"Даступная версія", updateBody:"Файл ставіцца паверх гэтай усталявання. Дата нараджэння і плэйліст застаюцца на прыладзе.", updateBtn:"Абнавіць паверх",
     nextIn:"Яшчэ адна гісторыя праз", similar:"падобнае", stay:"Хачу яшчэ гэта",
     quiet:"Ціхі вечар", watch:"Што паглядзім", today:"Падборка на сёння", foryou:"Для цябе",
@@ -250,8 +253,8 @@ function loadTaste(){
   try {
     const raw=readKey("taste");
     const p=raw?JSON.parse(raw):{};
-    return { tags:p.tags||{}, authors:p.authors||{}, finished:Array.isArray(p.finished)?p.finished.slice(0,40):[] };
-  } catch(e) { return {tags:{},authors:{},finished:[]}; }
+    return { tags:p.tags||{}, authors:p.authors||{}, finished:Array.isArray(p.finished)?p.finished.slice(0,40):[], progress:clipProgress(p.progress) };
+  } catch(e) { return {tags:{},authors:{},finished:[],progress:{}}; }
 }
 function clipMap(obj){
   const o={};
@@ -259,10 +262,36 @@ function clipMap(obj){
   return o;
 }
 function saveTaste(t){
-  const next={ tags:clipMap(t.tags), authors:clipMap(t.authors), finished:(t.finished||[]).slice(0,40) };
+  const next={ tags:clipMap(t.tags), authors:clipMap(t.authors), finished:(t.finished||[]).slice(0,40), progress:clipProgress(t.progress!=null?t.progress:state.taste.progress) };
   writeKey("taste", JSON.stringify(next));
   state.taste=next;
   pushTaste();
+}
+function clipProgress(raw){
+  const rows=[];
+  Object.keys(raw||{}).forEach(function(id){
+    if(!/^[A-Za-z0-9:_\-]{3,80}$/.test(id)) return;
+    const row=raw[id]||{};
+    const t=Math.max(0, Math.floor(Number(row.t)||0));
+    const d=Math.max(0, Math.floor(Number(row.d)||0));
+    const at=Math.max(0, Math.floor(Number(row.at)||0));
+    if(t<5 || t>43200) return;
+    rows.push({id:id, t:t, d:Math.min(43200, d), at:at});
+  });
+  rows.sort(function(a,b){ return (b.at||0)-(a.at||0); });
+  const out={};
+  rows.slice(0,40).forEach(function(row){ out[row.id]={t:row.t, d:row.d, at:row.at}; });
+  return out;
+}
+function mergeProgress(a,b){
+  const out=clipProgress(a);
+  const incoming=clipProgress(b);
+  Object.keys(incoming).forEach(function(id){
+    const row=incoming[id];
+    const cur=out[id];
+    if(!cur || (row.at||0)>=(cur.at||0)) out[id]=row;
+  });
+  return clipProgress(out);
 }
 function clipScore(n){ return Math.max(-8, Math.min(12, Math.round(Number(n)||0))); }
 function mergeMap(a,b){
@@ -285,7 +314,9 @@ function mergeTaste(a,b){
     id=String(id||"");
     if(id && finished.indexOf(id)<0 && finished.length<40) finished.push(id);
   });
-  return { tags:mergeMap(a&&a.tags, b&&b.tags), authors:mergeMap(a&&a.authors, b&&b.authors), finished:finished };
+  const progress=mergeProgress(a&&a.progress, b&&b.progress);
+  finished.forEach(function(id){ delete progress[id]; });
+  return { tags:mergeMap(a&&a.tags, b&&b.tags), authors:mergeMap(a&&a.authors, b&&b.authors), finished:finished, progress:progress };
 }
 function applyRemote(taste){
   const merged=mergeTaste(state.taste, taste);
@@ -336,7 +367,9 @@ function bump(v, delta, finished){
   if(v.author) authors[v.author]=(authors[v.author]||0)+delta;
   let done=state.taste.finished.filter(id=>id!==v.id);
   if(finished) done=[v.id].concat(done);
-  saveTaste({ tags, authors, finished:done });
+  const progress=Object.assign({}, state.taste.progress||{});
+  if(finished) delete progress[v.id];
+  saveTaste({ tags, authors, finished:done, progress:progress });
 }
 function learned(){
   return Object.keys(state.taste.tags).some(k=>state.taste.tags[k]>0) || Object.keys(state.taste.authors).some(k=>state.taste.authors[k]>0);
@@ -557,15 +590,32 @@ function nativePlaylist(v){
   });
   return ids.slice(0, 12).join(",");
 }
-function playUrl(v){
+function playUrl(v, start){
   let e=String(v&&v.embed||"");
+  start=Math.max(0, Math.floor(Number(start)||0));
   e=e.replace("https://www.youtube-nocookie.com/embed/","https://www.youtube.com/embed/");
+  e=e.replace("https://vk.com/video_ext.php","https://vkvideo.ru/video_ext.php");
   e=e.replace(/[&?]playlist=[^&]*/g,"");
   e=e.replace(/[&?]controls=1(?:&|$)/g,"");
+  e=e.replace(/[&?]__ref=[^&]*/g,"");
+  if(e.includes("player.smotrim.ru/iframe/")){
+    e=e.split("?")[0].replace(/\/+$/,"");
+    e=e.replace(/\/(isPlay|mute|timestamp|resumeTime|sid)\/[^/]+/g,"");
+    if(!/\/sid\//.test(e)) e+="/sid/smotrim";
+    e+="/isPlay/true";
+    if(start>1) e+="/timestamp/"+start;
+    return e;
+  }
   if(!/[?&]autoplay=1(?:&|$)/.test(e)) e+=(e.includes("?")?"&":"?")+"autoplay=1";
   if(e.includes("youtube.com/embed/")){
     if(!/[?&]playsinline=1(?:&|$)/.test(e)) e+="&playsinline=1";
     if(!/[?&]controls=0(?:&|$)/.test(e)) e+="&controls=0&fs=0&disablekb=1&modestbranding=1&iv_load_policy=3";
+    if(start>1 && !/[?&]start=/.test(e)) e+="&start="+start;
+  }
+  if(e.includes("rutube.ru/") && start>1 && !/[?&]t=/.test(e)) e+="&t="+start;
+  if(e.includes("video_ext.php")){
+    if(!/[?&]js_api=1(?:&|$)/.test(e)) e+="&js_api=1";
+    if(!/[?&]hd=/.test(e)) e+="&hd=2";
   }
   return e;
 }
@@ -593,8 +643,12 @@ function shelfNeighbor(dir){
   return state.videos[i+dir]||null;
 }
 function previewUrl(v){
-  let e=playUrl(v).replace(/[&?]playlist=[^&]*/g,"").replace(/[&?]controls=1/g,"");
-  if(!/[?&](?:mute|muted)=1(?:&|$)/.test(e)) e+=(e.includes("smotrim.ru")?"&muted=1":"&mute=1");
+  let e=playUrl(v, 0).replace(/[&?]playlist=[^&]*/g,"").replace(/[&?]controls=1/g,"");
+  if(e.includes("player.smotrim.ru")){
+    if(!/\/mute\//.test(e)) e+="/mute/true";
+    return e;
+  }
+  if(!/[?&](?:mute|muted)=1(?:&|$)/.test(e)) e+="&mute=1";
   if(e.includes("youtube.com/embed/") && !e.includes("controls=0")) e+="&controls=0&start=8";
   return e;
 }
@@ -639,7 +693,7 @@ function fromSmotrim(raw){
   const years=Number(raw.age)||0;
   const judged=classify(raw.title, raw.description||"", false, years>=16?years:0, years>=6?years:0);
   if(!judged) return null;
-  return {id:"smotrim:"+raw.publicId, title:raw.title, thumbnail:safeImg(raw.thumbnail||""), duration:raw.duration||0, source:"Смотрим", embed:"https://player.smotrim.ru/iframe/video/id/"+raw.publicId+"?autoplay=1", min:judged.minAgeMonths, tags:judged.tags, author:raw.brand||"Смотрим"};
+  return {id:"smotrim:"+raw.publicId, title:raw.title, thumbnail:safeImg(raw.thumbnail||""), duration:raw.duration||0, source:"Смотрим", embed:"https://player.smotrim.ru/iframe/video/id/"+raw.publicId+"/sid/smotrim/isPlay/true", min:judged.minAgeMonths, tags:judged.tags, author:raw.brand||"Смотрим"};
 }
 function smotrimList(path){
   try {
@@ -658,17 +712,45 @@ function smotrimPaths(section, typed, age){
   if(section.id==="belarus") paths.push("/movie/by");
   return paths;
 }
+function vkFileOf(item){
+  const files=item&&item.files||{};
+  const keys=["mp4_720","mp4_480","mp4_360","mp4_1080","mp4_240"];
+  for(let i=0;i<keys.length;i++){
+    const url=files[keys[i]];
+    if(typeof url==="string" && url.indexOf("https://")===0) return url;
+  }
+  return "";
+}
+function vkEmbedOf(item){
+  let e=String(item&&item.player||"");
+  if(e.indexOf("https://")!==0) e="https://vkvideo.ru/video_ext.php?oid="+item.owner_id+"&id="+item.id+"&hd=2&autoplay=1&js_api=1";
+  e=e.replace("https://vk.com/video_ext.php","https://vkvideo.ru/video_ext.php");
+  e=e.replace(/[&?]__ref=[^&]*/g,"");
+  if(!/[?&]js_api=1(?:&|$)/.test(e)) e+=(e.indexOf("?")>=0?"&":"?")+"js_api=1";
+  if(!/[?&]autoplay=1(?:&|$)/.test(e)) e+="&autoplay=1";
+  if(!/[?&]hd=/.test(e)) e+="&hd=2";
+  return e;
+}
+function vkBlocked(item){
+  if(!item || item.type==="live") return true;
+  if(item.content_restricted) return true;
+  if(item.restriction && item.restriction.can_play===0) return true;
+  return false;
+}
 async function vk(q, token, age, relax){
   if(!token) return [];
   try {
     const data=await getJson("https://api.vk.com/method/video.search?"+new URLSearchParams({q, adult:"0", count:"15", access_token:token, v:"5.199"}));
     if(data.error) return [];
     return ((data.response&&data.response.items)||[]).map(item=>{
-      if(item.content_restricted) return null;
+      if(vkBlocked(item)) return null;
       const judged=classify(item.title||"", item.description||"", false, 0, 0);
       if(!judged) return null;
+      const file=vkFileOf(item);
+      const embed=vkEmbedOf(item);
+      if(!file && embed.indexOf("hash=")<0) return null;
       const img=(item.image||[]).slice().sort((a,b)=>(b.width||0)-(a.width||0))[0];
-      const v={id:"vk:"+item.owner_id+"_"+item.id, title:item.title, thumbnail:safeImg(img?img.url:""), duration:item.duration||0, source:"VK Видео", embed:"https://vk.com/video_ext.php?oid="+item.owner_id+"&id="+item.id+"&hd=2&autoplay=1&js_api=1", min:judged.minAgeMonths, tags:judged.tags, author:""};
+      const v={id:"vk:"+item.owner_id+"_"+item.id, title:item.title, thumbnail:safeImg(img?img.url:""), duration:item.duration||0, source:"VK Видео", embed:embed, file:file, min:judged.minAgeMonths, tags:judged.tags, author:""};
       return (relax || allowed(v, age))?v:null;
     }).filter(Boolean);
   } catch(e){ return []; }
@@ -694,7 +776,12 @@ async function vkWeb(q, age, relax){
     return rows.map(function(item){
       const judged=classify(item.title||"", "", false, 0, 0);
       if(!judged || !item.id || item.owner===undefined || item.owner===null) return null;
-      const v={id:"vk:"+item.owner+"_"+item.id, title:item.title, thumbnail:safeImg(item.thumbnail||""), duration:item.duration||0, source:"VK Видео", embed:"https://vk.com/video_ext.php?oid="+item.owner+"&id="+item.id+"&hd=2&autoplay=1&js_api=1", min:judged.minAgeMonths, tags:judged.tags, author:""};
+      const file=/^https:\/\//.test(item.file||"")?item.file:"";
+      let embed=String(item.player||"");
+      if(embed.indexOf("https://")!==0) embed="https://vkvideo.ru/video_ext.php?oid="+item.owner+"&id="+item.id+"&hd=2&autoplay=1&js_api=1";
+      embed=embed.replace("https://vk.com/video_ext.php","https://vkvideo.ru/video_ext.php");
+      if(!file && embed.indexOf("hash=")<0) return null;
+      const v={id:"vk:"+item.owner+"_"+item.id, title:item.title, thumbnail:safeImg(item.thumbnail||""), duration:item.duration||0, source:"VK Видео", embed:embed, file:file, min:judged.minAgeMonths, tags:judged.tags, author:""};
       return (relax || allowed(v, age))?v:null;
     }).filter(Boolean);
   } catch(e){ return []; }
@@ -738,12 +825,25 @@ async function load(q){
   const seen=new Set();
   const bags={};
   const order=[];
-  parts.flat().forEach(v=>{
-    if(!v || seen.has(v.id) || !keepVideo(v, age)) return;
-    seen.add(v.id);
+  function place(v){
     const key=v.source||"?";
     if(!bags[key]){ bags[key]=[]; order.push(key); }
+    if(bags[key].some(function(item){ return item.id===v.id; })) return;
     if(bags[key].length<16) bags[key].push(v);
+  }
+  parts.flat().forEach(v=>{
+    if(!v || !keepVideo(v, age)) return;
+    if(seen.has(v.id)){
+      if(!v.file) return;
+      order.forEach(function(key){
+        const bag=bags[key];
+        const idx=bag.findIndex(function(item){ return item.id===v.id && !item.file; });
+        if(idx>=0) bag[idx]=v;
+      });
+      return;
+    }
+    seen.add(v.id);
+    place(v);
   });
   const mixed=[];
   order.forEach(function(key){ bags[key].sort((a,b)=>tasteOf(b)-tasteOf(a)); });
@@ -935,11 +1035,12 @@ function pickNext(cur, pool){
 function settle(kind){
   if(!state.current || state.settled) return;
   state.settled=true;
-  const dur=state.current.duration||0;
-  const done=kind==="finish" || (dur>=30 && state.played>=dur*0.8);
+  const dur=state.dur || state.current.duration || 0;
+  const at=state.pos||0;
+  const done=kind==="finish" || (dur>=30 && (at>=dur*0.9 || state.played>=dur*0.8));
   if(done) bump(state.current, 3, true);
-  else if(state.played<15) bump(state.current, -2, false);
-  else if(state.played>=40) bump(state.current, 1, false);
+  else if((at>0?at:state.played)<15) bump(state.current, -2, false);
+  else if(at>=40 || state.played>=40) bump(state.current, 1, false);
 }
 function clock(n){
   n=Math.max(0, Math.floor(Number(n)||0));
@@ -952,16 +1053,157 @@ function paintDeck(){
   $("fill").style.width=(d>0?Math.min(100, at/d*100):0)+"%";
   $("ptime").textContent=clock(at)+" / "+clock(d);
   $("deck").classList.toggle("paused", !!state.paused);
+  const wake=$("wake");
+  if(wake){
+    const pass=!state.filmOn && sourceKind(state.current)==="smotrim" && !state.sawPlay;
+    wake.style.pointerEvents=pass?"none":"";
+  }
 }
 function showDeck(){
   $("deck").classList.remove("hide");
   clearTimeout(state.chrome);
   state.chrome=setTimeout(function(){ if(!state.paused && state.current) $("deck").classList.add("hide"); }, 3500);
 }
-function frameCmd(func, args){
+function sourceKind(v){
+  const s=String(v&&v.source||"");
+  if(s.indexOf("YouTube")===0) return "yt";
+  if(s.indexOf("VK")===0) return "vk";
+  if(s==="Смотрим" || String(v&&v.id||"").indexOf("smotrim:")===0) return "smotrim";
+  if(String(v&&v.id||"").indexOf("rutube:")===0) return "rutube";
+  return "";
+}
+function postFrame(payload, asString){
   const frame=$("frame");
   if(!frame || !frame.contentWindow) return;
-  try { frame.contentWindow.postMessage(JSON.stringify({event:"command", func:func, args:args==null?"":args}), "*"); } catch(e) {}
+  try { frame.contentWindow.postMessage(asString?JSON.stringify(payload):payload, "*"); } catch(e) {}
+}
+function frameCmd(func, args){
+  const t=Array.isArray(args)?Number(args[0]):Number(args);
+  if(state.filmOn){
+    const film=$("film");
+    if(!film) return;
+    if(func==="playVideo"){ const pending=film.play(); if(pending&&pending.catch) pending.catch(function(){}); }
+    else if(func==="pauseVideo") film.pause();
+    else if(func==="seekTo" && !Number.isNaN(t)){ try { film.currentTime=t; } catch(e) {} }
+    return;
+  }
+  const kind=sourceKind(state.current);
+  if(kind==="vk"){
+    if(func==="playVideo") postFrame({method:"play"}, false);
+    else if(func==="pauseVideo") postFrame({method:"pause"}, false);
+    else if(func==="seekTo") postFrame({method:"seek", time:t}, false);
+    return;
+  }
+  if(kind==="rutube"){
+    if(func==="playVideo") postFrame({type:"player:play", data:{}}, true);
+    else if(func==="pauseVideo") postFrame({type:"player:pause", data:{}}, true);
+    else if(func==="seekTo") postFrame({type:"player:setCurrentTime", data:{time:t}}, true);
+    return;
+  }
+  if(kind==="yt") postFrame({event:"command", func:func, args:args==null?"":args}, true);
+}
+let hlsPlayer=null;
+function stopFilm(){
+  const film=$("film");
+  if(hlsPlayer){ try { hlsPlayer.destroy(); } catch(e) {} hlsPlayer=null; }
+  state.filmOn=false;
+  if(!film) return;
+  film.onerror=null;
+  film.onloadedmetadata=null;
+  film.ontimeupdate=null;
+  film.onplay=null;
+  film.onpause=null;
+  film.onended=null;
+  try { film.pause(); } catch(e) {}
+  film.removeAttribute("src");
+  film.style.display="none";
+}
+function resumeAt(v){
+  const row=state.taste.progress && v && state.taste.progress[v.id];
+  if(!row) return 0;
+  if(state.taste.finished.indexOf(v.id)>=0) return 0;
+  const t=Math.floor(Number(row.t)||0);
+  const d=Math.floor(Number(row.d)||Number(v.duration)||0);
+  if(t<8) return 0;
+  if(d>=30 && t>=d*0.9) return 0;
+  return t;
+}
+function rememberSpot(){
+  const v=state.current;
+  if(!v || state.settled) return;
+  const t=Math.floor(Number(state.pos)||0);
+  const d=Math.floor(Number(state.dur||v.duration)||0);
+  if(t<5) return;
+  const progress=Object.assign({}, state.taste.progress||{});
+  if(d>=30 && t>=d*0.92){
+    if(!progress[v.id]) return;
+    delete progress[v.id];
+  } else {
+    const prev=progress[v.id];
+    if(prev && Math.abs((prev.t||0)-t)<4 && (prev.d||0)===d) return;
+    progress[v.id]={t:t, d:d, at:Math.floor(Date.now()/1000)};
+  }
+  saveTaste({tags:state.taste.tags, authors:state.taste.authors, finished:state.taste.finished, progress:progress});
+}
+function playFilm(url, start, onFail){
+  const film=$("film");
+  if(!film || !/^https:\/\//.test(url||"")){ if(onFail) onFail(); return; }
+  stopFilm();
+  state.filmOn=true;
+  film.style.display="block";
+  let failed=false;
+  const fail=function(){
+    if(failed || !state.filmOn) return;
+    failed=true;
+    stopFilm();
+    if(onFail) onFail();
+  };
+  const begin=function(){
+    if(!state.filmOn) return;
+    if(start>1){ try { film.currentTime=start; } catch(e) {} }
+    const pending=film.play();
+    if(pending && pending.catch) pending.catch(function(){ state.paused=true; paintDeck(); });
+  };
+  film.onloadedmetadata=begin;
+  film.ontimeupdate=function(){
+    if(!state.filmOn) return;
+    state.pos=film.currentTime||0;
+    if(film.duration && isFinite(film.duration) && film.duration>1) state.dur=film.duration;
+    state.paused=!!film.paused;
+    paintDeck();
+  };
+  film.onplay=function(){ state.sawPlay=true; state.paused=false; paintDeck(); };
+  film.onpause=function(){ if(!state.filmOn) return; state.paused=true; state.pos=film.currentTime||state.pos; rememberSpot(); paintDeck(); };
+  film.onended=function(){ if(state.filmOn) beginNext(); };
+  film.onerror=fail;
+  if(window.Hls && Hls.isSupported() && /\.m3u8(\?|$)/i.test(url)){
+    hlsPlayer=new Hls({maxBufferLength:30, enableWorker:false});
+    hlsPlayer.on(Hls.Events.ERROR, function(ev, data){ if(data && data.fatal) fail(); });
+    hlsPlayer.loadSource(url);
+    hlsPlayer.attachMedia(film);
+    hlsPlayer.on(Hls.Events.MANIFEST_PARSED, begin);
+  } else {
+    film.src=url;
+  }
+  paintDeck();
+}
+async function smotrimStream(v){
+  const id=String(v&&v.id||"").split(":")[1];
+  if(!/^[0-9]{2,12}$/.test(id||"")) return "";
+  try {
+    const data=await getJson("https://player-api.smotrim.ru/api/v1/video/"+id);
+    const url=data && data.data && data.data.streams && data.data.streams.m3u8;
+    const embeddable=!(data && data.data && data.data.isEnabledToEmbed===false);
+    if(embeddable && typeof url==="string" && url.indexOf("https://")===0) return url;
+  } catch(e) {}
+  return "";
+}
+function showIframe(v, start){
+  stopFilm();
+  const frame=$("frame");
+  const kind=sourceKind(v);
+  frame.referrerPolicy=kind==="yt"||kind==="vk"?"strict-origin-when-cross-origin":"no-referrer";
+  frame.src=playUrl(v, start);
 }
 function fitPlayerText(){
   const title=$("ptitle");
@@ -988,7 +1230,11 @@ function fitPlayerText(){
 }
 function openVideo(v, why){
   if(!v) return;
-  if(state.current && state.current.id!==v.id) settle("close");
+  if(state.current && state.current.id!==v.id){
+    rememberSpot();
+    settle("close");
+  }
+  const start=resumeAt(v);
   state.current=v;
   state.played=0;
   state.count=null;
@@ -996,9 +1242,12 @@ function openVideo(v, why){
   state.settled=false;
   state.held=false;
   state.pending=null;
-  state.pos=0;
+  state.resume=start;
+  state.pos=start;
   state.dur=v.duration||0;
   state.paused=false;
+  state.playToken=(state.playToken||0)+1;
+  const token=state.playToken;
   if(why==="pick") bump(v, 1, false);
   clearPreviews();
   $("close").textContent=state.lang==="be"?"Назад":"Назад";
@@ -1007,27 +1256,41 @@ function openVideo(v, why){
   fitPlayerText();
   paintDeck();
   showDeck();
-  const frame=$("frame");
-  frame.referrerPolicy=String(v.source||"").indexOf("YouTube")===0?"strict-origin-when-cross-origin":"no-referrer";
-  frame.src=playUrl(v);
   $("player").style.display="block";
   fitPlayerText();
   clearInterval(state.timer);
   enterNativeFull();
-  $("frame").onload=function(){
+  const frame=$("frame");
+  frame.onload=function(){
+    if(state.playToken!==token || state.filmOn) return;
     enterNativeFull();
-    try {
-      this.contentWindow.postMessage(JSON.stringify({event:"listening", id:1}), "*");
-    } catch(e) {}
+    try { this.contentWindow.postMessage(JSON.stringify({event:"listening", id:1}), "*"); } catch(e) {}
+    if(state.resume>1) setTimeout(function(){ if(state.playToken===token && !state.filmOn) frameCmd("seekTo", [state.resume, true]); }, 700);
   };
-  state.timer=setInterval(()=>{
-    if(document.visibilityState!=="visible" || !state.current || state.held) return;
-    state.played++;
-    if(state.played%2===0){
+  const fallback=function(){
+    if(state.playToken!==token || !state.current || state.current.id!==v.id) return;
+    showIframe(v, start);
+  };
+  if(sourceKind(v)==="vk" && /^https:\/\//.test(v.file||"")){
+    frame.src="about:blank";
+    playFilm(v.file, start, fallback);
+  } else if(sourceKind(v)==="smotrim"){
+    frame.src="about:blank";
+    smotrimStream(v).then(function(url){
+      if(state.playToken!==token || !state.current || state.current.id!==v.id) return;
+      if(url) playFilm(url, start, fallback);
+      else fallback();
+    });
+  } else showIframe(v, start);
+  state.timer=setInterval(function(){
+    if(document.visibilityState!=="visible" || !state.current || state.held || state.playToken!==token) return;
+    if(!state.paused) state.played++;
+    if(!state.filmOn && state.played%2===0){
       try { $("frame").contentWindow.postMessage(JSON.stringify({event:"listening", id:1}), "*"); } catch(e) {}
     }
+    if(state.played%5===0) rememberSpot();
     const dur=state.dur || v.duration || 0;
-    if(dur>=30 && state.played>=dur) beginNext();
+    if(state.sawPlay && dur>=30 && state.played>=dur+2) beginNext();
   },1000);
 }
 function beginNext(){
@@ -1053,9 +1316,11 @@ async function playNext(){
   if(next) openVideo(next, "auto"); else closePlayer();
 }
 function closePlayer(){
+  rememberSpot();
   settle("close");
   clearInterval(state.timer);
-  state.current=null; state.count=null; state.pending=null;
+  stopFilm();
+  state.current=null; state.count=null; state.pending=null; state.resume=0;
   $("frame").src="about:blank";
   $("player").style.display="none";
   $("player").classList.remove("fs");
@@ -1083,6 +1348,7 @@ $("play").onclick=function(ev){
   ev.stopPropagation();
   state.paused=!state.paused;
   frameCmd(state.paused?"pauseVideo":"playVideo");
+  if(state.paused) rememberSpot();
   paintDeck();
   showDeck();
 };
@@ -1094,6 +1360,7 @@ $("track").onclick=function(ev){
   const x=Math.min(1, Math.max(0, (ev.clientX-box.left)/box.width));
   state.pos=x*d;
   frameCmd("seekTo", [state.pos, true]);
+  rememberSpot();
   paintDeck();
   showDeck();
 };
@@ -1105,6 +1372,18 @@ window.addEventListener("message", e=>{
   let data=e.data;
   if(typeof data==="string"){ try { data=JSON.parse(data); } catch(err){ return; } }
   if(!data || typeof data!=="object") return;
+  if(data.source==="smotrim-player" && data.type==="player-state"){
+    const payload=data.payload||{};
+    const ev=String(data.event||"");
+    if(typeof payload.timestamp==="number") state.pos=payload.timestamp;
+    if(ev==="pause"){ state.paused=true; rememberSpot(); }
+    if(ev==="play" || ev==="playing" || ev==="seek" || ev==="firstQuartile" || ev==="midpoint" || ev==="thirdQuartile"){
+      state.sawPlay=true; state.paused=false;
+    }
+    paintDeck();
+    if(ev==="end" || ev==="ended") beginNext();
+    return;
+  }
   const type=String(data.type||data.event||"");
   if(/ad/i.test(type)) return;
   const st=data.data&&data.data.state;
@@ -1115,12 +1394,19 @@ window.addEventListener("message", e=>{
     if(typeof info.playerState==="number") state.paused=info.playerState!==1;
     paintDeck();
   }
+  if(typeof data.time==="number") state.pos=data.time;
+  if(typeof data.duration==="number" && data.duration>1) state.dur=data.duration;
+  const ev=String(data.event||"");
+  if(ev==="paused" || ev==="pause"){ state.paused=true; rememberSpot(); paintDeck(); }
+  if(ev==="started" || ev==="resumed" || ev==="playing"){ state.sawPlay=true; state.paused=false; paintDeck(); }
+  if((ev==="inited" || ev==="init") && state.resume>1 && !state.filmOn) frameCmd("seekTo", [state.resume, true]);
   if(data.info===1 || st==="playing" || st==="play") { state.sawPlay=true; state.paused=false; paintDeck(); }
-  if(data.info===2 || st==="paused") { state.paused=true; paintDeck(); }
-  const ended=(type==="onStateChange" && data.info===0) || st==="ended" || st==="complete" || type==="player:playComplete" || type==="ended";
+  if(data.info===2 || st==="paused") { state.paused=true; rememberSpot(); paintDeck(); }
+  const ended=(type==="onStateChange" && data.info===0) || st==="ended" || st==="complete" || type==="player:playComplete" || type==="ended" || ev==="ended";
   if(!ended || state.held || !state.current) return;
   beginNext();
 });
+document.addEventListener("visibilitychange", function(){ if(document.hidden) rememberSpot(); });
 window.zvezdaBack=function(){
   if($("sheet").style.display==="flex"){ $("sheet").style.display="none"; return true; }
   if(state.current){ closePlayer(); return true; }
