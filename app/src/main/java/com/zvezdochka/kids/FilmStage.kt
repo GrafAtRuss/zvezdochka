@@ -1,3 +1,5 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.zvezdochka.kids
 
 import android.graphics.Color
@@ -41,6 +43,7 @@ class FilmStage(
     private var tracking = false
     private var acceptError = false
     private var pendingSeek = -1L
+    private var playingUrl = ""
     private val hideChrome = Runnable {
         if (player?.isPlaying == true) chrome?.visibility = View.GONE
     }
@@ -193,13 +196,15 @@ class FilmStage(
                     mapOf(
                         "Referer" to if (referer.endsWith("/")) referer else "$referer/",
                         "Origin" to origin,
-                        "Accept" to "*/*"
+                        "Accept" to "*/*",
+                        "Accept-Encoding" to "identity"
                     )
                 )
                 .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(12000)
-                .setReadTimeoutMs(20000)
+                .setConnectTimeoutMs(15000)
+                .setReadTimeoutMs(60000)
             val current = player ?: return@runOnUiThread
+            playingUrl = url
             current.setMediaSource(
                 DefaultMediaSourceFactory(http).createMediaSource(
                     MediaItem.Builder().setUri(url).setMimeType(mime).build()
@@ -266,9 +271,12 @@ class FilmStage(
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
-                    if (!acceptError) return
-                    acceptError = false
-                    emit("error")
+                    val failed = playingUrl
+                    handler.post {
+                        if (failed.isEmpty() || failed != playingUrl || !acceptError) return@post
+                        acceptError = false
+                        emit("error")
+                    }
                 }
             })
             player = created
@@ -280,6 +288,7 @@ class FilmStage(
 
     private fun hide() {
         acceptError = false
+        playingUrl = ""
         handler.removeCallbacks(tick)
         handler.removeCallbacks(hideChrome)
         player?.playWhenReady = false
