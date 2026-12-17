@@ -177,7 +177,7 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк|новост|сармат|ракет|пол[её] боя|военн|коммент\.фм/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.30";
+const APP_VERSION="1.0.31";
 const HIST_KEY="c4e8a1b09f6d2745ab31e0c87d5f2a64";
 const HIST_BASE="https://xn----8sbgknpmsdm.xn--p1ai/index.php?option=com_zvhistory";
 const $=id=>document.getElementById(id);
@@ -1344,7 +1344,11 @@ function resolveVkMedia(v){
       const raw=String(AndroidBridge.vkResolve(key)||"");
       if(raw.charAt(0)==="{"){
         const data=JSON.parse(raw);
-        return {mp4:/^https:\/\//.test(data.mp4||"")?data.mp4:"", hls:/^https:\/\//.test(data.hls||"")?data.hls:""};
+        return {
+          mp4:/^https:\/\//.test(data.mp4||"")?data.mp4:"",
+          hls:/^https:\/\//.test(data.hls||"")?data.hls:"",
+          player:/^https:\/\//.test(data.player||"") && String(data.player).indexOf("hash=")>=0 ? data.player : ""
+        };
       }
       if(/^https:\/\//.test(raw)) return {mp4:raw, hls:""};
     }
@@ -1362,15 +1366,17 @@ function playVk(v, start, token){
   const freshMedia=resolveVkMedia(v);
   if(freshMedia.mp4) v.file=freshMedia.mp4;
   if(freshMedia.hls) v.hls=freshMedia.hls;
+  if(freshMedia.player) v.embed=freshMedia.player;
   const queue=[];
   const pushUrl=function(url, kind){
     if(!/^https:\/\//.test(url||"")) return;
     if(queue.some(function(item){ return item.url===url; })) return;
     queue.push({url:url, kind:kind||"mp4"});
   };
-  pushUrl(v.file, "mp4");
   pushUrl(v.hls, "hls");
-  let fresh=false;
+  pushUrl(v.file, "mp4");
+  let refreshed=false;
+  let embedded=false;
   const failVisible=function(){
     stopNative();
     state.paused=true;
@@ -1382,29 +1388,7 @@ function playVk(v, start, token){
     try { return getComputedStyle(document.documentElement).getPropertyValue("--p").trim() || "#c4552a"; }
     catch(e) { return "#c4552a"; }
   };
-  const kick=function(){
-    if(state.playToken!==token || !state.current || state.current.id!==v.id) return;
-    const item=queue.shift();
-    if(!item){
-      if(!fresh){
-        fresh=true;
-        const media=resolveVkMedia(v);
-        if(media.mp4) v.file=media.mp4;
-        if(media.hls) v.hls=media.hls;
-        pushUrl(media.mp4, "mp4");
-        pushUrl(media.hls, "hls");
-        if(queue.length){ kick(); return; }
-      }
-      const direct=v.file||v.hls||"";
-      if(!state.htmlVk && /^https:\/\//.test(direct)){
-        state.htmlVk=true;
-        stopNative();
-        playFilm(direct, start, failVisible);
-        return;
-      }
-      failVisible();
-      return;
-    }
+  const arm=function(){
     state.native=true;
     state.filmOn=false;
     document.documentElement.classList.add("native-film");
@@ -1414,6 +1398,39 @@ function playVk(v, start, token){
       if(state.playToken!==token || !state.current || state.current.id!==v.id) return;
       kick();
     };
+  };
+  const kick=function(){
+    if(state.playToken!==token || !state.current || state.current.id!==v.id) return;
+    if(!embedded && String(v.embed||"").indexOf("hash=")>=0 && window.AndroidBridge && AndroidBridge.vkPlay){
+      embedded=true;
+      arm();
+      try {
+        AndroidBridge.vkPlay(JSON.stringify({
+          embed:v.embed,
+          start:Math.floor(start||0),
+          title:v.title||"",
+          source:v.source||"",
+          color:color()
+        }));
+      } catch(e) { kick(); }
+      return;
+    }
+    const item=queue.shift();
+    if(!item){
+      if(!refreshed){
+        refreshed=true;
+        const media=resolveVkMedia(v);
+        if(media.mp4) v.file=media.mp4;
+        if(media.hls) v.hls=media.hls;
+        if(media.player && String(media.player).indexOf("hash=")>=0) v.embed=media.player;
+        pushUrl(media.hls, "hls");
+        pushUrl(media.mp4, "mp4");
+        if(queue.length){ kick(); return; }
+      }
+      failVisible();
+      return;
+    }
+    arm();
     try {
       AndroidBridge.filmOpen(JSON.stringify({
         url:item.url,

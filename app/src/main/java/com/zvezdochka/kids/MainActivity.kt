@@ -37,12 +37,15 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -67,11 +70,22 @@ class MainActivity : AppCompatActivity() {
         .followRedirects(true)
         .build()
 
-    private val mediaHttp = OkHttpClient.Builder()
+    private val vkNet = OkHttpClient.Builder()
+        .dns(object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> {
+                val all = Dns.SYSTEM.lookup(hostname)
+                val v4 = all.filterIsInstance<Inet4Address>()
+                return if (v4.isNotEmpty()) v4 else all
+            }
+        })
+        .callTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    private val mediaHttp = vkNet.newBuilder()
         .callTimeout(0, TimeUnit.SECONDS)
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
+        .readTimeout(45, TimeUnit.SECONDS)
         .build()
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -86,7 +100,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(web)
         setContentView(root)
         web.setBackgroundColor(Color.TRANSPARENT)
-        film = FilmStage(this, root, web)
+        film = FilmStage(this, root, web, mediaHttp)
         film.attach()
         web.keepScreenOn = true
         web.isFocusable = true
@@ -181,19 +195,12 @@ class MainActivity : AppCompatActivity() {
                     url.startsWith("https://api.github.com/repos/GrafAtRuss/zvezdochka/releases/")
                 if (!allowed || request.method != "GET") return null
                 return try {
-                    val response = http.newCall(
+                    val vkApi = url.startsWith("https://api.vk.com/")
+                    val response = (if (vkApi) vkNet else http).newCall(
                         Request.Builder()
                             .url(url)
                             .header("Accept", "application/json, */*")
-                            .header(
-                                "User-Agent",
-                                if (url.startsWith("https://api.vk.com/")) {
-                                    "Mozilla/5.0"
-                                } else {
-                                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
-                                        "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-                                }
-                            )
+                            .header("User-Agent", if (vkApi) VK_UA else "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36")
                             .header(
                                 "Referer",
                                 if (url.contains("smotrim.ru")) "https://smotrim.ru/" else "https://rutube.ru/"
@@ -313,9 +320,8 @@ class MainActivity : AppCompatActivity() {
         return try {
             val builder = Request.Builder()
                 .url(request.url.toString())
-                .header("User-Agent", "Mozilla/5.0")
+                .header("User-Agent", VK_UA)
                 .header("Referer", "https://vk.com/")
-                .header("Origin", "https://vk.com")
                 .header("Accept", "*/*")
                 .header("Accept-Encoding", "identity")
             val range = request.requestHeaders.entries.firstOrNull { it.key.equals("Range", true) }?.value
@@ -831,8 +837,8 @@ class MainActivity : AppCompatActivity() {
         if (token.isBlank()) return "[]"
         val url = "https://api.vk.com/method/catalog.getVideoSearch?adult=0&count=15&v=5.199&q=" +
             URLEncoder.encode(query, "UTF-8") + "&access_token=" + URLEncoder.encode(token, "UTF-8")
-        val response = http.newCall(
-            Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").header("Accept-Language", "ru").build()
+        val response = vkNet.newCall(
+            Request.Builder().url(url).header("User-Agent", VK_UA).header("Accept-Language", "ru").build()
         ).execute()
         val text = response.use { it.body?.string().orEmpty() }
         val rows = JSONObject(text).optJSONObject("response")?.optJSONArray("catalog_videos") ?: return "[]"
@@ -960,10 +966,10 @@ class MainActivity : AppCompatActivity() {
     private fun vkAnonymToken(): String {
         val now = System.currentTimeMillis() / 1000
         if (vkAnonym.isNotBlank() && now < vkAnonymUntil - 120) return vkAnonym
-        val response = http.newCall(
+        val response = vkNet.newCall(
             Request.Builder()
                 .url("https://api.vk.com/oauth/get_anonym_token?client_id=52461373&scope=video")
-                .header("User-Agent", "Mozilla/5.0")
+                .header("User-Agent", VK_UA)
                 .header("Accept-Language", "ru")
                 .build()
         ).execute()
@@ -1008,8 +1014,8 @@ class MainActivity : AppCompatActivity() {
     private fun vkUserSearch(query: String, token: String): String {
         val url = "https://api.vk.com/method/video.search?adult=0&count=12&v=5.199&q=" +
             URLEncoder.encode(query, "UTF-8") + "&access_token=" + URLEncoder.encode(token, "UTF-8")
-        val response = http.newCall(
-            Request.Builder().url(url).header("Accept", "application/json").header("User-Agent", "Mozilla/5.0").build()
+        val response = vkNet.newCall(
+            Request.Builder().url(url).header("Accept", "application/json").header("User-Agent", VK_UA).build()
         ).execute()
         val text = response.use { it.body?.string().orEmpty() }
         val items = JSONObject(text).optJSONObject("response")?.optJSONArray("items") ?: return "[]"
@@ -1066,8 +1072,8 @@ class MainActivity : AppCompatActivity() {
         if (token.isBlank() || !videos.matches(Regex("-?\\d+_\\d+"))) return ""
         val url = "https://api.vk.com/method/video.get?videos=" +
             URLEncoder.encode(videos, "UTF-8") + "&v=5.199&access_token=" + URLEncoder.encode(token, "UTF-8")
-        val text = http.newCall(
-            Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").header("Accept", "application/json").build()
+        val text = vkNet.newCall(
+            Request.Builder().url(url).header("User-Agent", VK_UA).header("Accept", "application/json").build()
         ).execute().use { it.body?.string().orEmpty() }
         val item = JSONObject(text).optJSONObject("response")?.optJSONArray("items")?.optJSONObject(0) ?: return ""
         val media = vkMedia(item)
@@ -1313,21 +1319,27 @@ class MainActivity : AppCompatActivity() {
             val videos = key.trim()
             if (!videos.matches(Regex("-?\\d+_\\d+"))) return ""
             val tokens = ArrayList<String>()
-            val user = prefs.getString("vk", "").orEmpty()
-            if (user.isNotBlank()) tokens.add(user)
             try {
                 val anon = vkAnonymToken()
                 if (anon.isNotBlank()) tokens.add(anon)
             } catch (_: Exception) {
             }
+            val user = prefs.getString("vk", "").orEmpty()
+            if (user.isNotBlank()) tokens.add(user)
+            var playerOnly = ""
             for (token in tokens) {
                 try {
                     val media = vkDirect(videos, token)
-                    if (media.startsWith("{")) return media
+                    if (!media.startsWith("{")) continue
+                    val json = JSONObject(media)
+                    if (json.optString("mp4").startsWith("https://") || json.optString("hls").startsWith("https://")) {
+                        return media
+                    }
+                    if (playerOnly.isEmpty() && json.optString("player").contains("hash=")) playerOnly = media
                 } catch (_: Exception) {
                 }
             }
-            return ""
+            return playerOnly
         }
 
         @JavascriptInterface
@@ -1571,5 +1583,7 @@ class MainActivity : AppCompatActivity() {
         private const val YT_REDIRECT = "com.googleusercontent.apps.145733499592-d6c3oa80gjqf5sikls11rfhopdqocdat:/oauth2redirect"
         private const val YT_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
         private const val YT_TV = "145733499592-nfrkuho8g9lj58ejhjkif3oa8sl6h5a3.apps.googleusercontent.com"
+        const val VK_UA =
+            "Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36"
     }
 }
