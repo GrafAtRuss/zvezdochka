@@ -31,6 +31,9 @@ import androidx.activity.OnBackPressedCallback
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.appcompat.app.AppCompatActivity
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -43,10 +46,12 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
+    private lateinit var film: FilmStage
     private var authLayer: FrameLayout? = null
     private var authPoll = 0
     private var customView: View? = null
@@ -71,6 +76,9 @@ class MainActivity : AppCompatActivity() {
         root = FrameLayout(this)
         root.addView(web)
         setContentView(root)
+        web.setBackgroundColor(Color.TRANSPARENT)
+        film = FilmStage(this, root, web)
+        film.attach()
         web.keepScreenOn = true
         web.isFocusable = true
         web.isFocusableInTouchMode = true
@@ -82,6 +90,8 @@ class MainActivity : AppCompatActivity() {
         web.settings.loadWithOverviewMode = true
         web.settings.allowFileAccess = true
         web.settings.allowContentAccess = true
+        @Suppress("DEPRECATION")
+        web.settings.allowFileAccessFromFileURLs = true
         @Suppress("DEPRECATION")
         web.settings.allowUniversalAccessFromFileURLs = true
         web.settings.javaScriptCanOpenWindowsAutomatically = false
@@ -129,6 +139,10 @@ class MainActivity : AppCompatActivity() {
                 return !url.startsWith("file:///android_asset/")
             }
 
+            override fun onPageFinished(view: WebView?, url: String?) {
+                view?.setBackgroundColor(Color.TRANSPARENT)
+            }
+
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 val host = request.url.host ?: return
                 if (YtTunnel.isYoutubeHost(host)) YtTunnel.arm(http)
@@ -143,6 +157,7 @@ class MainActivity : AppCompatActivity() {
                         ByteArrayInputStream(ByteArray(0))
                     )
                 }
+                if (isVkCdn(request)) return proxyVkCdn(request)
                 if (isYoutubeEmbed(request) && !YtTunnel.on) {
                     return withReferer(request, "https://xn----8sbgknpmsdm.xn--p1ai/")
                 }
@@ -223,6 +238,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::film.isInitialized) film.release()
         if (::root.isInitialized) closeAuth()
         if (::web.isInitialized) web.destroy()
         super.onDestroy()
@@ -364,6 +380,7 @@ class MainActivity : AppCompatActivity() {
             .appendQueryParameter("state", state)
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter("code_challenge_method", "S256")
+            .appendQueryParameter("scope", "vkid.personal_info")
             .appendQueryParameter("lang_id", "0")
             .build()
         openCustomTab(uri) { toast("Нет браузера для входа VK") }
@@ -537,13 +554,22 @@ class MainActivity : AppCompatActivity() {
                     toast(json.optString("error_description").ifBlank { "VK не выдал доступ" })
                     return@Thread
                 }
-                val uid = json.optLong("user_id").takeIf { it > 0 }?.toString() ?: fetchVkUserId(token)
-                prefs.edit()
+                val uid = readUserId(json).ifBlank { idFromJwt(json.optString("id_token")) }.ifBlank { fetchVkUserId(token) }
+                val edit = prefs.edit()
                     .putString("vk_device", device)
                     .putString("vk_refresh", json.optString("refresh_token"))
                     .putString("vkid", uid)
-                    .apply()
-                runOnUiThread { deliverAuth("vk", token) }
+                if (json.optString("id_token").isNotBlank()) edit.putString("vk_id_token", json.optString("id_token"))
+                edit.commit()
+                runOnUiThread {
+                    deliverAuth("vk", token)
+                    if (uid.matches(Regex("^[1-9][0-9]{0,15}$"))) {
+                        web.evaluateJavascript(
+                            "window.zvezdaVkId&&window.zvezdaVkId(" + JSONObject.quote(uid) + ")",
+                            null
+                        )
+                    }
+                }
             } catch (_: Exception) {
                 toast("Нет связи с VK")
             }
@@ -802,13 +828,28 @@ class MainActivity : AppCompatActivity() {
         return best
     }
 
-    private fun vkFile(video: JSONObject): String {
-        val files = video.optJSONObject("files") ?: return ""
-        for (key in listOf("mp4_720", "mp4_480", "mp4_360", "mp4_1080", "mp4_240")) {
+    private fun vkFile(video: JSONObject): String = vkMedia(video).optString("mp4")
+
+    private fun vkMedia(video: JSONObject): JSONObject {
+        val files = video.optJSONObject("files") ?: return JSONObject().put("mp4", "").put("hls", "")
+        var mp4 = ""
+        for (key in listOf("mp4_720", "mp4_480", "mp4_360", "mp4_1080", "mp4_240", "mp4_144")) {
             val url = files.optString(key)
-            if (url.startsWith("https://")) return url
+            if (url.startsWith("https://")) {
+                mp4 = url
+                break
+            }
         }
-        return ""
+        val hlsNode = files.opt("hls") ?: files.opt("hls_ondemand")
+        val hls = when (hlsNode) {
+            is String -> if (hlsNode.startsWith("https://")) hlsNode else ""
+            is JSONObject -> {
+                val url = hlsNode.optString("url").ifBlank { hlsNode.optString("src") }
+                if (url.startsWith("https://")) url else ""
+            }
+            else -> ""
+        }
+        return JSONObject().put("mp4", mp4).put("hls", hls)
     }
 
     private fun vkPlayer(video: JSONObject): String {
@@ -827,9 +868,11 @@ class MainActivity : AppCompatActivity() {
         val owner = video.optLong("owner_id")
         val id = video.optLong("id")
         if (title.isBlank() || owner == 0L || id <= 0L) return null
-        val file = vkFile(video)
         val player = vkPlayer(video)
-        if (file.isBlank() && !player.contains("hash=")) return null
+        val media = vkMedia(video)
+        val file = media.optString("mp4")
+        val hls = media.optString("hls")
+        if (file.isBlank() && hls.isBlank() && !player.contains("hash=")) return null
         return JSONObject()
             .put("owner", owner)
             .put("id", id)
@@ -837,6 +880,7 @@ class MainActivity : AppCompatActivity() {
             .put("thumbnail", vkThumb(video.optJSONArray("image")))
             .put("duration", video.optInt("duration"))
             .put("file", file)
+            .put("hls", hls)
             .put("player", player)
     }
 
@@ -926,8 +970,17 @@ class MainActivity : AppCompatActivity() {
                     if (out.length() >= 12) continue
                     index[key] = out.length()
                     out.put(row)
-                } else if (fillFile && out.optJSONObject(at)?.optString("file").isNullOrBlank() && row.optString("file").startsWith("https://")) {
-                    out.put(at, row)
+                } else if (fillFile) {
+                    val cur = out.optJSONObject(at) ?: continue
+                    if (cur.optString("file").isBlank() && row.optString("file").startsWith("https://")) {
+                        cur.put("file", row.optString("file"))
+                    }
+                    if (cur.optString("hls").isBlank() && row.optString("hls").startsWith("https://")) {
+                        cur.put("hls", row.optString("hls"))
+                    }
+                    if (cur.optString("thumbnail").isBlank() && row.optString("thumbnail").startsWith("https://")) {
+                        cur.put("thumbnail", row.optString("thumbnail"))
+                    }
                 }
             }
         }
@@ -944,7 +997,12 @@ class MainActivity : AppCompatActivity() {
             Request.Builder().url(url).header("User-Agent", "Mozilla/5.0").header("Accept", "application/json").build()
         ).execute().use { it.body?.string().orEmpty() }
         val item = JSONObject(text).optJSONObject("response")?.optJSONArray("items")?.optJSONObject(0) ?: return ""
-        return vkFile(item)
+        val media = vkMedia(item)
+        return if (media.optString("mp4").startsWith("https://") || media.optString("hls").startsWith("https://")) {
+            media.toString()
+        } else {
+            ""
+        }
     }
 
     private fun getBearer(url: String, token: String): Pair<Int, String> {
@@ -1033,21 +1091,43 @@ class MainActivity : AppCompatActivity() {
 
     private fun fetchVkUserId(token: String): String {
         if (token.isBlank()) return ""
-        try {
+        for (withSecret in listOf(true, false)) {
+            try {
+                val fields = linkedMapOf("client_id" to VK_CLIENT, "access_token" to token)
+                if (withSecret) fields["client_secret"] = VK_SECRET
+                val id = readUserId(JSONObject(postForm("https://id.vk.ru/oauth2/user_info", formBody(fields))))
+                if (id.isNotBlank()) return id
+            } catch (_: Exception) {
+            }
+        }
+        return try {
             val url = "https://api.vk.com/method/users.get?v=5.199&access_token=" + URLEncoder.encode(token, "UTF-8")
             val text = http.newCall(Request.Builder().url(url).build()).execute().use { it.body?.string().orEmpty() }
             val id = JSONObject(text).optJSONArray("response")?.optJSONObject(0)?.optLong("id") ?: 0L
-            if (id > 0) return id.toString()
-        } catch (_: Exception) {
-        }
-        return try {
-            val raw = postForm(
-                "https://id.vk.ru/oauth2/user_info",
-                formBody(mapOf("client_id" to VK_CLIENT, "access_token" to token))
-            )
-            val json = JSONObject(raw)
-            val id = json.optJSONObject("user")?.optLong("user_id") ?: json.optLong("user_id")
             if (id > 0) id.toString() else ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun readUserId(json: JSONObject): String {
+        val user = json.optJSONObject("user")
+        val values = arrayOf(json.opt("user_id"), json.opt("sub"), user?.opt("user_id"), user?.opt("id"))
+        for (value in values) {
+            val text = value?.toString()?.trim().orEmpty().removeSuffix(".0")
+            if (text.matches(Regex("^[1-9][0-9]{0,15}$"))) return text
+        }
+        return ""
+    }
+
+    private fun idFromJwt(jwt: String): String {
+        val parts = jwt.split('.')
+        if (parts.size < 2) return ""
+        return try {
+            var body = parts[1].replace('-', '+').replace('_', '/')
+            val pad = (4 - body.length % 4) % 4
+            body += "=".repeat(pad)
+            readUserId(JSONObject(String(Base64.decode(body, Base64.DEFAULT), Charsets.UTF_8)))
         } catch (_: Exception) {
             ""
         }
@@ -1123,8 +1203,8 @@ class MainActivity : AppCompatActivity() {
             }
             for (token in tokens) {
                 try {
-                    val file = vkDirect(videos, token)
-                    if (file.startsWith("https://")) return file
+                    val media = vkDirect(videos, token)
+                    if (media.startsWith("{")) return media
                 } catch (_: Exception) {
                 }
             }
@@ -1182,10 +1262,8 @@ class MainActivity : AppCompatActivity() {
             if (have.matches(Regex("^[1-9][0-9]{0,15}$"))) return have
             val token = prefs.getString("vk", "").orEmpty()
             if (token.isBlank()) return ""
-            val id = fetchVkUserId(token)
-            if (id.isBlank()) return ""
-            prefs.edit().putString("vkid", id).putString("vkuser", "1").apply()
-            return id
+            startVkIdFetch(token)
+            return ""
         }
 
         @JavascriptInterface
@@ -1204,10 +1282,55 @@ class MainActivity : AppCompatActivity() {
             return historyCall(id, "pull", "")
         }
 
+        @JavascriptInterface
+        fun filmOpen(spec: String) {
+            if (::film.isInitialized) film.open(spec)
+        }
+
+        @JavascriptInterface
+        fun filmCmd(cmd: String, sec: Double) {
+            if (::film.isInitialized) film.command(cmd, sec)
+        }
+
+        @JavascriptInterface
+        fun filmStop() {
+            if (::film.isInitialized) film.stop()
+        }
+
+        private val vkIdFetch = AtomicBoolean(false)
+
+        private fun startVkIdFetch(token: String) {
+            if (!vkIdFetch.compareAndSet(false, true)) return
+            Thread {
+                try {
+                    val id = fetchVkUserId(token)
+                    if (!id.matches(Regex("^[1-9][0-9]{0,15}$"))) return@Thread
+                    prefs.edit().putString("vkid", id).putString("vkuser", "1").apply()
+                    runOnUiThread {
+                        web.evaluateJavascript(
+                            "window.zvezdaVkId&&window.zvezdaVkId(" + JSONObject.quote(id) + ")",
+                            null
+                        )
+                    }
+                } finally {
+                    vkIdFetch.set(false)
+                }
+            }.start()
+        }
         private val histLock = Any()
         @Volatile
         private var histBody: String? = null
         private var histRunning = false
+        private val histCookies = object : CookieJar {
+            private val store = ArrayList<Cookie>()
+            override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+                synchronized(store) {
+                    store.removeAll { old -> cookies.any { it.name == old.name && it.domain == old.domain } }
+                    store.addAll(cookies)
+                }
+            }
+            override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(store) { store.toList() }
+        }
 
         private fun startHistory(id: String) {
             synchronized(histLock) {
@@ -1244,30 +1367,45 @@ class MainActivity : AppCompatActivity() {
         private fun historyCall(id: String, op: String, body: String): String {
             return try {
                 val key = "c4e8a1b09f6d2745ab31e0c87d5f2a64"
-                val base = "https://xn----8sbgknpmsdm.xn--p1ai/index.php?option=com_zvhistory"
-                val client = http.newBuilder()
+                val origin = "https://xn----8sbgknpmsdm.xn--p1ai"
+                val base = "$origin/index.php?option=com_zvhistory"
+                val client = OkHttpClient.Builder()
+                    .cookieJar(histCookies)
                     .followRedirects(false)
                     .followSslRedirects(false)
-                    .callTimeout(18, TimeUnit.SECONDS)
+                    .connectTimeout(12, TimeUnit.SECONDS)
+                    .readTimeout(18, TimeUnit.SECONDS)
+                    .callTimeout(22, TimeUnit.SECONDS)
                     .build()
                 val ua = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-                var url = if (op == "pull") {
-                    "$base&task=history.pull&vkid=$id"
-                } else {
-                    "$base&task=history.push&vkid=$id"
+                if (op != "pull") {
+                    try {
+                        client.newCall(
+                            Request.Builder().url("$origin/")
+                                .header("User-Agent", ua)
+                                .header("Accept", "text/html")
+                                .build()
+                        ).execute().close()
+                    } catch (_: Exception) {
+                    }
                 }
-                var payload = if (op == "pull") "" else {
+                var url = "$base&task=history.$op&vkid=$id&key=$key"
+                val form = if (op == "pull") "" else {
                     val json = JSONObject(if (body.trim().startsWith("{")) body else "{}")
-                    json.put("vkid", id.toLong())
-                    json.toString()
+                    val taste = if (json.opt("taste") is JSONObject) json.getJSONObject("taste") else json
+                    "vkid=" + URLEncoder.encode(id, "UTF-8") +
+                        "&key=" + URLEncoder.encode(key, "UTF-8") +
+                        "&taste=" + URLEncoder.encode(taste.toString(), "UTF-8")
                 }
                 for (hop in 0 until 3) {
                     val builder = Request.Builder().url(url)
                         .header("User-Agent", ua)
-                        .header("Accept", "application/json")
+                        .header("Accept", "application/json, text/plain, */*")
+                        .header("Referer", "$origin/")
+                        .header("Origin", origin)
                         .header("X-Zvhistory-Key", key)
                     if (op != "pull") {
-                        builder.post(payload.toRequestBody("application/json".toMediaType()))
+                        builder.post(form.toRequestBody("application/x-www-form-urlencoded".toMediaType()))
                     }
                     val response = client.newCall(builder.build()).execute()
                     val code = response.code
@@ -1276,12 +1414,15 @@ class MainActivity : AppCompatActivity() {
                     if (code in 300..399 && location.isNotBlank()) {
                         url = when {
                             location.startsWith("https://") -> location
-                            location.startsWith("/") -> "https://xn----8sbgknpmsdm.xn--p1ai$location"
-                            else -> "https://xn----8sbgknpmsdm.xn--p1ai/$location"
+                            location.startsWith("/") -> origin + location
+                            else -> "$origin/$location"
                         }
                         continue
                     }
-                    return if (text.trim().startsWith("{")) text else "{\"ok\":false}"
+                    val start = text.indexOf('{')
+                    val end = text.lastIndexOf('}')
+                    if (start >= 0 && end > start) return text.substring(start, end + 1)
+                    return "{\"ok\":false}"
                 }
                 "{\"ok\":false}"
             } catch (_: Exception) {

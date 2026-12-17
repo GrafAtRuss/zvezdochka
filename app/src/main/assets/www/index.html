@@ -63,6 +63,9 @@
   .pick { min-height:44px; border-radius:999px; border:1px solid var(--line); background:var(--s); padding:0 16px; font-weight:800; }
   .pick.on { background:var(--p); color:var(--on); border-color:transparent; }
   #player { position:fixed; inset:0; display:none; z-index:5; background:#000; color:#fff; }
+  html.native-film, html.native-film body { background:transparent !important; }
+  html.native-film #app, html.native-film .snow { visibility:hidden !important; }
+  html.native-film #player, html.native-film #player .stage { background:transparent !important; }
   #player .stage { position:absolute; inset:0; }
   #player .stage iframe, #player .stage video, #wake { position:absolute; inset:0; width:100%; height:100%; border:0; background:#000; }
   #player .stage video { z-index:2; object-fit:contain; display:none; }
@@ -174,10 +177,12 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк|новост|сармат|ракет|пол[её] боя|военн|коммент\.фм/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.26";
+const APP_VERSION="1.0.27";
+const HIST_KEY="c4e8a1b09f6d2745ab31e0c87d5f2a64";
+const HIST_BASE="https://xn----8sbgknpmsdm.xn--p1ai/index.php?option=com_zvhistory";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
-let state={dob:"", gender:"", yt:"", vk:"", vkid:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[],progress:{}}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0, filmOn:false, playToken:0, resume:0};
+let state={dob:"", gender:"", yt:"", vk:"", vkid:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[],progress:{}}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0, filmOn:false, native:false, playToken:0, resume:0, hist:""};
 const I18N={
   ru:{
     brand:"Звёздочка", born:"Когда родился ребёнок", bornHint:"Дальше только ролики этого возраста, от 0 месяцев до 18 лет. Дата остаётся на устройстве. Стрелки пульта двигают фокус, OK подтверждает.",
@@ -197,6 +202,8 @@ const I18N={
     vkHist:"История просмотра общая для этого входа VK. Место остановки запоминается и на этом телефоне.",
     histOk:"Общая история записана на сайт.",
     histWait:"Место остановки хранится на телефоне и уходит на сайт по этому входу VK.",
+    histNo:"Сайт не записал историю. Обновите компонент «История просмотра» на ип-ермаков.рф и откройте ролик ещё раз.",
+    histNeed:"Вход VK есть, но id не получен. Нажмите «Войти в VK» ещё раз — без id общая история не пишется.",
     resume:"Продолжить просмотр",
     updateTitle:"Доступна версия", updateBody:"Файл ставится поверх этой установки. Дата рождения и плейлист остаются на устройстве.", updateBtn:"Обновить поверх",
     nextIn:"Ещё одна история через", similar:"похожее", stay:"Хочу ещё это",
@@ -225,6 +232,8 @@ const I18N={
     vkHist:"Гісторыя прагляду агульная для гэтага ўваходу VK. Месца прыпынку запамінаецца і на гэтым тэлефоне.",
     histOk:"Агульная гісторыя запісана на сайт.",
     histWait:"Месца прыпынку захоўваецца на тэлефоне і сыходзіць на сайт па гэтым уваходзе VK.",
+    histNo:"Сайт не запісаў гісторыю. Абнавіце кампанент на сайце і адкрыйце ролік яшчэ раз.",
+    histNeed:"Уваход VK ёсць, але id не атрыманы. Націсніце «Увайсці ў VK» яшчэ раз.",
     resume:"Працягнуць прагляд",
     updateTitle:"Даступная версія", updateBody:"Файл ставіцца паверх гэтай усталявання. Дата нараджэння і плэйліст застаюцца на прыладзе.", updateBtn:"Абнавіць паверх",
     nextIn:"Яшчэ адна гісторыя праз", similar:"падобнае", stay:"Хачу яшчэ гэта",
@@ -274,6 +283,10 @@ function saveTaste(t){
   if($("cont")) paintContinue();
   pushTaste();
 }
+function clipThumb(raw){
+  const u=String(raw||"");
+  return /^https:\/\//.test(u) && u.length<=400 ? u : "";
+}
 function clipProgress(raw){
   const rows=[];
   Object.keys(raw||{}).forEach(function(id){
@@ -284,8 +297,9 @@ function clipProgress(raw){
     const at=Math.max(0, Math.floor(Number(row.at)||0));
     const title=String(row.title||"").replace(/\s+/g," ").trim().slice(0,120);
     const source=String(row.source||"").replace(/\s+/g," ").trim().slice(0,24);
+    const thumb=clipThumb(row.thumb);
     if(t<1 || t>43200) return;
-    rows.push({id:id, t:t, d:Math.min(43200, d), at:at, title:title, source:source});
+    rows.push({id:id, t:t, d:Math.min(43200, d), at:at, title:title, source:source, thumb:thumb});
   });
   rows.sort(function(a,b){ return (b.at||0)-(a.at||0); });
   const out={};
@@ -293,6 +307,7 @@ function clipProgress(raw){
     const item={t:row.t, d:row.d, at:row.at};
     if(row.title) item.title=row.title;
     if(row.source) item.source=row.source;
+    if(row.thumb) item.thumb=row.thumb;
     out[row.id]=item;
   });
   return out;
@@ -307,11 +322,13 @@ function mergeProgress(a,b){
       if(cur){
         if(!row.title && cur.title) row.title=cur.title;
         if(!row.source && cur.source) row.source=cur.source;
+        if(!row.thumb && cur.thumb) row.thumb=cur.thumb;
       }
       out[id]=row;
     } else {
       if(!cur.title && row.title) cur.title=row.title;
       if(!cur.source && row.source) cur.source=row.source;
+      if(!cur.thumb && row.thumb) cur.thumb=row.thumb;
     }
   });
   return clipProgress(out);
@@ -349,34 +366,79 @@ function applyRemote(taste){
   state.taste=merged;
 }
 let pushTimer=0;
+function historyReq(op, taste){
+  return new Promise(function(resolve){
+    if(!/^[1-9][0-9]{0,15}$/.test(state.vkid||"")){ resolve({ok:false, error:"vkid"}); return; }
+    const xhr=new XMLHttpRequest();
+    const url=HIST_BASE+"&task=history."+op+"&vkid="+encodeURIComponent(state.vkid)+"&key="+encodeURIComponent(HIST_KEY);
+    let done=false;
+    const finish=function(data){ if(done) return; done=true; resolve(data||{ok:false}); };
+    xhr.open(op==="pull"?"GET":"POST", url, true);
+    xhr.timeout=20000;
+    xhr.onload=function(){
+      const text=String(xhr.responseText||"");
+      const i=text.indexOf("{");
+      const j=text.lastIndexOf("}");
+      if(i>=0 && j>i){
+        try { finish(JSON.parse(text.slice(i, j+1))); return; } catch(e) {}
+      }
+      finish({ok:false, error:"html", status:xhr.status});
+    };
+    xhr.onerror=function(){ finish({ok:false, error:"net"}); };
+    xhr.ontimeout=function(){ finish({ok:false, error:"timeout"}); };
+    try {
+      if(op==="pull") xhr.send();
+      else {
+        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+        const wrapped=taste||{};
+        const clean=wrapped.taste||state.taste||{};
+        xhr.send("vkid="+encodeURIComponent(state.vkid)+"&key="+encodeURIComponent(HIST_KEY)+"&taste="+encodeURIComponent(JSON.stringify(clean)));
+      }
+    } catch(e) { finish({ok:false, error:"net"}); }
+  });
+}
+function noteHist(data){
+  if(data && data.ok){ state.hist="ok"; return; }
+  state.hist="no";
+}
 function pushTaste(){
   if(!state.vkid) return;
   clearTimeout(pushTimer);
   pushTimer=setTimeout(function(){
-    try {
-      const raw=AndroidBridge.history("push", JSON.stringify({taste:state.taste}));
-      const data=JSON.parse(raw||"{}");
-      if(data && data.queued) return;
-      if(data && data.ok && data.taste) applyRemote(data.taste);
-      if(data && data.ok) state.hist="ok";
-    } catch(e) {}
+    const payload={taste:state.taste};
+    historyReq("push", payload).then(function(data){
+      if(data && data.ok && data.taste){ noteHist(data); applyRemote(data.taste); return; }
+      if(data && data.ok){ noteHist(data); return; }
+      try { AndroidBridge.history("push", JSON.stringify(payload)); } catch(e) {}
+      noteHist(data);
+    });
   }, 400);
 }
-function syncHistory(){
+async function syncHistory(){
   try {
-    if(!window.AndroidBridge || !AndroidBridge.ensureVkId) return;
-    const id=String(AndroidBridge.ensureVkId()||"");
-    if(!/^[1-9][0-9]{0,15}$/.test(id)){ state.vkid=""; return; }
-    state.vkid=id;
-    writeKey("vkid", id);
-    const data=JSON.parse(AndroidBridge.history("pull","{}")||"{}");
-    if(!data || !data.ok || !data.taste) return;
-    state.hist="ok";
-    applyRemote(data.taste);
-    if(JSON.stringify(state.taste)!==JSON.stringify(mergeTaste(data.taste, data.taste))){
-      AndroidBridge.history("push", JSON.stringify({taste:state.taste}));
+    if(window.AndroidBridge && AndroidBridge.ensureVkId){
+      const id=String(AndroidBridge.ensureVkId()||"");
+      if(/^[1-9][0-9]{0,15}$/.test(id)){ state.vkid=id; writeKey("vkid", id); }
     }
   } catch(e) {}
+  if(!/^[1-9][0-9]{0,15}$/.test(state.vkid||"")) return;
+  let data=await historyReq("pull");
+  if(!data || !data.ok){
+    try { data=JSON.parse(AndroidBridge.history("pull","{}")||"{}"); } catch(e) { data={ok:false}; }
+  }
+  noteHist(data);
+  if(data && data.ok && data.taste) applyRemote(data.taste);
+  const local=state.taste||{};
+  const worth=Object.keys(local.progress||{}).length || (local.finished||[]).length || Object.keys(local.tags||{}).length || Object.keys(local.authors||{}).length;
+  if(!worth) return;
+  if(data && data.ok && data.taste && JSON.stringify(state.taste)===JSON.stringify(data.taste)) return;
+  const pushed=await historyReq("push", {taste:state.taste});
+  if(pushed && pushed.ok){
+    noteHist(pushed);
+    if(pushed.taste) applyRemote(pushed.taste);
+    return;
+  }
+  try { AndroidBridge.history("push", JSON.stringify({taste:state.taste})); } catch(e) {}
 }
 function tasteOf(v){
   let s=0;
@@ -689,7 +751,7 @@ function armPreview(btn){
     clearPreviews();
     const v=state.videos[Number(btn.dataset.i)];
     const shot=btn.querySelector(".shot");
-    if(!v || !shot) return;
+    if(!v || !shot || sourceKind(v)==="vk") return;
     const frame=document.createElement("iframe");
     frame.tabIndex=-1;
     frame.title="";
@@ -740,11 +802,18 @@ function smotrimPaths(section, typed, age){
 }
 function vkFileOf(item){
   const files=item&&item.files||{};
-  const keys=["mp4_720","mp4_480","mp4_360","mp4_1080","mp4_240"];
+  const keys=["mp4_720","mp4_480","mp4_360","mp4_1080","mp4_240","mp4_144"];
   for(let i=0;i<keys.length;i++){
     const url=files[keys[i]];
     if(typeof url==="string" && url.indexOf("https://")===0) return url;
   }
+  return "";
+}
+function vkHlsOf(item){
+  const files=item&&item.files||{};
+  const raw=files.hls||files.hls_ondemand||"";
+  if(typeof raw==="string" && raw.indexOf("https://")===0) return raw;
+  if(raw && typeof raw.url==="string" && raw.url.indexOf("https://")===0) return raw.url;
   return "";
 }
 function vkEmbedOf(item){
@@ -773,10 +842,11 @@ async function vk(q, token, age, relax){
       const judged=classify(item.title||"", item.description||"", false, 0, 0);
       if(!judged) return null;
       const file=vkFileOf(item);
+      const hls=vkHlsOf(item);
       const embed=vkEmbedOf(item);
-      if(!file && embed.indexOf("hash=")<0) return null;
+      if(!file && !hls && embed.indexOf("hash=")<0) return null;
       const img=(item.image||[]).slice().sort((a,b)=>(b.width||0)-(a.width||0))[0];
-      const v={id:"vk:"+item.owner_id+"_"+item.id, title:item.title, thumbnail:safeImg(img?img.url:""), duration:item.duration||0, source:"VK Видео", embed:embed, file:file, min:judged.minAgeMonths, tags:judged.tags, author:""};
+      const v={id:"vk:"+item.owner_id+"_"+item.id, title:item.title, thumbnail:safeImg(img?img.url:""), duration:item.duration||0, source:"VK Видео", embed:embed, file:file, hls:hls, min:judged.minAgeMonths, tags:judged.tags, author:""};
       return (relax || allowed(v, age))?v:null;
     }).filter(Boolean);
   } catch(e){ return []; }
@@ -803,11 +873,12 @@ async function vkWeb(q, age, relax){
       const judged=classify(item.title||"", "", false, 0, 0);
       if(!judged || !item.id || item.owner===undefined || item.owner===null) return null;
       const file=/^https:\/\//.test(item.file||"")?item.file:"";
+      const hls=/^https:\/\//.test(item.hls||"")?item.hls:"";
       let embed=String(item.player||"");
       if(embed.indexOf("https://")!==0) embed="https://vkvideo.ru/video_ext.php?oid="+item.owner+"&id="+item.id+"&hd=2&autoplay=1&js_api=1";
       embed=embed.replace("https://vk.com/video_ext.php","https://vkvideo.ru/video_ext.php");
-      if(!file && embed.indexOf("hash=")<0) return null;
-      const v={id:"vk:"+item.owner+"_"+item.id, title:item.title, thumbnail:safeImg(item.thumbnail||""), duration:item.duration||0, source:"VK Видео", embed:embed, file:file, min:judged.minAgeMonths, tags:judged.tags, author:""};
+      if(!file && !hls && embed.indexOf("hash=")<0) return null;
+      const v={id:"vk:"+item.owner+"_"+item.id, title:item.title, thumbnail:safeImg(item.thumbnail||""), duration:item.duration||0, source:"VK Видео", embed:embed, file:file, hls:hls, min:judged.minAgeMonths, tags:judged.tags, author:""};
       return (relax || allowed(v, age))?v:null;
     }).filter(Boolean);
   } catch(e){ return []; }
@@ -1106,6 +1177,14 @@ function postFrame(payload, asString){
 }
 function frameCmd(func, args){
   const t=Array.isArray(args)?Number(args[0]):Number(args);
+  if(state.native){
+    try {
+      if(func==="playVideo") AndroidBridge.filmCmd("play", 0);
+      else if(func==="pauseVideo") AndroidBridge.filmCmd("pause", 0);
+      else if(func==="seekTo" && !Number.isNaN(t)) AndroidBridge.filmCmd("seek", t);
+    } catch(e) {}
+    return;
+  }
   if(state.filmOn){
     const film=$("film");
     if(!film) return;
@@ -1165,12 +1244,15 @@ function rememberSpot(){
   const prev=progress[v.id]||{};
   const title=String(v.title||prev.title||"").replace(/\s+/g," ").trim().slice(0,120);
   const source=String(v.source||prev.source||"").replace(/\s+/g," ").trim().slice(0,24);
+  const thumb=clipThumb(v.thumbnail||prev.thumb||"");
   if(d>=30 && t>=d*0.92){
     if(!progress[v.id]) return;
     delete progress[v.id];
   } else {
-    if(prev && Math.abs((prev.t||0)-t)<4 && (prev.d||0)===d && prev.title===title) return;
-    progress[v.id]={t:t, d:d, at:Math.floor(Date.now()/1000), title:title, source:source};
+    if(prev && Math.abs((prev.t||0)-t)<4 && (prev.d||0)===d && prev.title===title && (prev.thumb||"")===thumb) return;
+    const item={t:t, d:d, at:Math.floor(Date.now()/1000), title:title, source:source};
+    if(thumb) item.thumb=thumb;
+    progress[v.id]=item;
   }
   saveTaste({tags:state.taste.tags, authors:state.taste.authors, finished:state.taste.finished, progress:progress});
 }
@@ -1179,13 +1261,16 @@ function noteOpen(v){
   const progress=Object.assign({}, state.taste.progress||{});
   const prev=progress[v.id]||{};
   const t=Math.max(1, Math.floor(Number(state.pos)||0), state.taste.finished.indexOf(v.id)>=0?0:Math.floor(Number(prev.t)||0));
-  progress[v.id]={
+  const thumb=clipThumb(v.thumbnail||prev.thumb||"");
+  const item={
     t:t,
     d:Math.floor(Number(state.dur||v.duration||prev.d)||0),
     at:Math.floor(Date.now()/1000),
     title:String(v.title||prev.title||"").replace(/\s+/g," ").trim().slice(0,120),
     source:String(v.source||prev.source||"").replace(/\s+/g," ").trim().slice(0,24)
   };
+  if(thumb) item.thumb=thumb;
+  progress[v.id]=item;
   saveTaste({tags:state.taste.tags, authors:state.taste.authors, finished:state.taste.finished, progress:progress});
 }
 function paintContinue(){
@@ -1193,13 +1278,15 @@ function paintContinue(){
   if(!box) return;
   const rows=Object.keys(state.taste.progress||{}).map(function(id){
     const row=state.taste.progress[id]||{};
-    return {id:id, t:row.t||0, d:row.d||0, at:row.at||0, title:row.title||"", source:row.source||""};
+    const known=(state.videos||[]).find(function(item){ return item && item.id===id; });
+    return {id:id, t:row.t||0, d:row.d||0, at:row.at||0, title:row.title||(known&&known.title)||"", source:row.source||(known&&known.source)||"", thumb:clipThumb(row.thumb)||clipThumb(known&&known.thumbnail)};
   }).filter(function(row){ return row.title && row.t>=1 && state.taste.finished.indexOf(row.id)<0; })
     .sort(function(a,b){ return b.at-a.at; }).slice(0,8);
   state.cont=rows;
   if(!rows.length){ box.innerHTML=""; return; }
   box.innerHTML=`<p class="muted">${escapeHtml(t("resume"))}</p><div class="grid">`+rows.map(function(row,i){
-    return `<button class="card" type="button" data-c="${i}"><b>${escapeHtml(row.title)}</b><span>${escapeHtml(row.source||"")} · ${clock(row.t)}</span></button>`;
+    const shot=row.thumb?`<img alt="" src="${escapeHtml(row.thumb)}">`:"";
+    return `<button class="card" type="button" data-c="${i}"><div class="shot">${shot}</div><b>${escapeHtml(row.title)}</b><span>${escapeHtml(row.source||"")} · ${clock(row.t)}</span></button>`;
   }).join("")+`</div>`;
   box.querySelectorAll("[data-c]").forEach(function(btn){
     btn.onclick=function(){
@@ -1214,7 +1301,7 @@ function videoFromMemory(row){
   const known=(state.videos||[]).find(function(item){ return item && item.id===row.id; });
   if(known) return known;
   const id=String(row.id||"");
-  const base={id:id, title:row.title, duration:row.d||0, tags:[], author:"", thumbnail:"", file:"", min:0};
+  const base={id:id, title:row.title, duration:row.d||0, tags:[], author:"", thumbnail:clipThumb(row.thumb), file:"", hls:"", min:0};
   if(id.indexOf("youtube:")===0) return Object.assign(base, {source:"YouTube", embed:"https://www.youtube.com/embed/"+id.slice(8)+"?rel=0&modestbranding=1&playsinline=1&autoplay=1&enablejsapi=1"});
   if(id.indexOf("rutube:")===0) return Object.assign(base, {source:"RuTube", embed:"https://rutube.ru/play/embed/"+id.slice(7)+"?autoplay=1"});
   if(id.indexOf("smotrim:")===0) return Object.assign(base, {source:"Смотрим", embed:"https://player.smotrim.ru/iframe/video/id/"+id.slice(8)+"/sid/smotrim/isPlay/true"});
@@ -1230,36 +1317,85 @@ function bridgeMedia(url){
   } catch(e) {}
   return url;
 }
-function resolveVkFile(v){
+function resolveVkMedia(v){
   const key=String(v&&v.id||"").replace(/^vk:/,"");
-  if(!/^-?\d+_\d+$/.test(key)) return "";
+  const empty={mp4:"", hls:""};
+  if(!/^-?\d+_\d+$/.test(key)) return empty;
   try {
-    if(window.AndroidBridge && AndroidBridge.vkResolve) return String(AndroidBridge.vkResolve(key)||"");
+    if(window.AndroidBridge && AndroidBridge.vkResolve){
+      const raw=String(AndroidBridge.vkResolve(key)||"");
+      if(raw.charAt(0)==="{"){
+        const data=JSON.parse(raw);
+        return {mp4:/^https:\/\//.test(data.mp4||"")?data.mp4:"", hls:/^https:\/\//.test(data.hls||"")?data.hls:""};
+      }
+      if(/^https:\/\//.test(raw)) return {mp4:raw, hls:""};
+    }
   } catch(e) {}
-  return "";
+  return empty;
+}
+function stopNative(){
+  state.native=false;
+  document.documentElement.classList.remove("native-film");
+  try { if(window.AndroidBridge && AndroidBridge.filmStop) AndroidBridge.filmStop(); } catch(e) {}
 }
 function playVk(v, start, token){
-  const attempt=function(file, fresh){
+  stopFilm();
+  const queue=[];
+  const pushUrl=function(url, kind){
+    if(!/^https:\/\//.test(url||"")) return;
+    if(queue.some(function(item){ return item.url===url; })) return;
+    queue.push({url:url, kind:kind||"mp4"});
+  };
+  pushUrl(v.file, "mp4");
+  pushUrl(v.hls, "hls");
+  let fresh=false;
+  const failVisible=function(){
+    stopNative();
+    state.paused=true;
+    if($("pkick")) $("pkick").textContent=state.lang==="be"?"Не адкрылася":"Не открылось";
+    paintDeck();
+    showDeck();
+  };
+  const color=function(){
+    try { return getComputedStyle(document.documentElement).getPropertyValue("--p").trim() || "#c4552a"; }
+    catch(e) { return "#c4552a"; }
+  };
+  const kick=function(){
     if(state.playToken!==token || !state.current || state.current.id!==v.id) return;
-    if(!/^https:\/\//.test(file||"")){
-      if(fresh){ state.paused=true; paintDeck(); showDeck(); return; }
-      attempt(resolveVkFile(v), true);
+    const item=queue.shift();
+    if(!item){
+      if(!fresh){
+        fresh=true;
+        const media=resolveVkMedia(v);
+        pushUrl(media.mp4, "mp4");
+        pushUrl(media.hls, "hls");
+        if(queue.length){ kick(); return; }
+      }
+      failVisible();
       return;
     }
-    const local=bridgeMedia(file);
-    playFilm(local || file, start, function(){
+    state.native=true;
+    state.filmOn=false;
+    document.documentElement.classList.add("native-film");
+    const frame=$("frame");
+    if(frame) frame.src="about:blank";
+    state.vkFail=function(){
       if(state.playToken!==token || !state.current || state.current.id!==v.id) return;
-      if(!fresh){
-        const again=resolveVkFile(v);
-        if(again && again!==file){ attempt(again, true); return; }
-      }
-      state.paused=true;
-      if($("pkick")) $("pkick").textContent=state.lang==="be"?"Не адкрылася":"Не открылось";
-      paintDeck();
-      showDeck();
-    });
+      kick();
+    };
+    try {
+      AndroidBridge.filmOpen(JSON.stringify({
+        url:item.url,
+        start:Math.floor(start||0),
+        kind:item.kind,
+        referer:"https://vk.com/",
+        title:v.title||"",
+        source:v.source||"",
+        color:color()
+      }));
+    } catch(e) { kick(); }
   };
-  attempt(v.file||"", false);
+  kick();
 }
 function playFilm(url, start, onFail){
   const film=$("film");
@@ -1346,6 +1482,7 @@ function fitPlayerText(){
 }
 function openVideo(v, why){
   if(!v) return;
+  if(sourceKind(v)!=="vk") stopNative();
   if(state.current && state.current.id!==v.id){
     rememberSpot();
     settle("close");
@@ -1402,7 +1539,7 @@ function openVideo(v, why){
   state.timer=setInterval(function(){
     if(document.visibilityState!=="visible" || !state.current || state.held || state.playToken!==token) return;
     if(!state.paused) state.played++;
-    if(!state.filmOn && state.played%2===0){
+    if(!state.filmOn && !state.native && state.played%2===0){
       try { $("frame").contentWindow.postMessage(JSON.stringify({event:"listening", id:1}), "*"); } catch(e) {}
     }
     if(state.played%5===0) rememberSpot();
@@ -1437,6 +1574,7 @@ function closePlayer(){
   settle("close");
   clearInterval(state.timer);
   stopFilm();
+  stopNative();
   state.current=null; state.count=null; state.pending=null; state.resume=0;
   $("frame").src="about:blank";
   $("player").style.display="none";
@@ -1525,6 +1663,45 @@ window.addEventListener("message", e=>{
 });
 document.addEventListener("visibilitychange", function(){ if(document.hidden) rememberSpot(); });
 window.zvezdaHist=function(ok){ state.hist=ok?"ok":"no"; };
+window.zvezdaVkId=function(id){
+  id=String(id||"");
+  if(!/^[1-9][0-9]{0,15}$/.test(id)) return;
+  state.vkid=id;
+  writeKey("vkid", id);
+  state.vkUser=true;
+  syncHistory();
+};
+window.zvezdaFilm=function(ev, a, b){
+  if(!state.native || !state.current) return;
+  if(ev==="time"){
+    state.pos=Number(a)||0;
+    if(Number(b)>1) state.dur=Number(b);
+    paintDeck();
+    return;
+  }
+  if(ev==="play"){ state.sawPlay=true; state.paused=false; paintDeck(); return; }
+  if(ev==="pause"){ state.paused=true; if(state.sawPlay) rememberSpot(); paintDeck(); return; }
+  if(ev==="ended"){ beginNext(); return; }
+  if(ev==="error" && state.vkFail){ const next=state.vkFail; state.vkFail=null; next(); }
+};
+window.zvezdaDeck=function(cmd, sec){
+  if(cmd==="back"){ closePlayer(); return; }
+  if(cmd==="prev"){ const n=shelfNeighbor(-1); if(n) openVideo(n, "pick"); return; }
+  if(cmd==="next"){ state.held=false; state.count=null; playNext(); return; }
+  if(cmd==="play"){
+    state.paused=!state.paused;
+    frameCmd(state.paused?"pauseVideo":"playVideo");
+    if(state.paused) rememberSpot();
+    paintDeck();
+    return;
+  }
+  if(cmd==="seek"){
+    state.pos=Number(sec)||0;
+    frameCmd("seekTo", [state.pos, true]);
+    rememberSpot();
+    paintDeck();
+  }
+};
 window.zvezdaBack=function(){
   if($("sheet").style.display==="flex"){ $("sheet").style.display="none"; return true; }
   if(state.current){ closePlayer(); return true; }
@@ -1571,7 +1748,7 @@ function showParentForm(){
     <label for="vk">${escapeHtml(t("vkLabel"))}</label>
     <input id="vk" type="password" value="${escapeHtml(state.vk)}" autocomplete="off">
     <p class="muted" id="authNote">${escapeHtml([state.vkUser?t("vkIn"):"", state.ytUser?t("ytIn"):""].filter(Boolean).join(" · "))}</p>
-    ${state.vkid?`<p class="muted">${escapeHtml(state.hist==="ok"?t("histOk"):t("histWait"))}</p>`:""}
+    ${state.vkid?`<p class="muted">${escapeHtml(state.hist==="ok"?t("histOk"):state.hist==="no"?t("histNo"):t("histWait"))}</p>`:(state.vk||state.vkUser?`<p class="muted">${escapeHtml(t("histNeed"))}</p>`:"")}
     <p class="muted">${escapeHtml(t("keysHint"))}</p>
     <div class="stack">
       <button class="btn" id="connectVk" type="button">${escapeHtml(t("connectVk"))}</button>
