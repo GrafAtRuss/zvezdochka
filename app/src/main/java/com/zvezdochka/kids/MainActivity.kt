@@ -17,6 +17,7 @@ import android.view.WindowInsetsController
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -127,6 +128,11 @@ class MainActivity : AppCompatActivity() {
                 return !url.startsWith("file:///android_asset/")
             }
 
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                val host = request.url.host ?: return
+                if (YtTunnel.isYoutubeHost(host)) YtTunnel.arm(http)
+            }
+
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url.toString()
                 if (isThirdPartyAd(url)) {
@@ -136,7 +142,7 @@ class MainActivity : AppCompatActivity() {
                         ByteArrayInputStream(ByteArray(0))
                     )
                 }
-                if (isYoutubeEmbed(request)) {
+                if (isYoutubeEmbed(request) && !YtTunnel.on) {
                     return withReferer(request, "https://xn----8sbgknpmsdm.xn--p1ai/")
                 }
                 val allowed = url.startsWith("https://rutube.ru/api/") ||
@@ -200,6 +206,7 @@ class MainActivity : AppCompatActivity() {
             }
         })
         web.loadUrl("file:///android_asset/www/index.html")
+        YtTunnel.arm(http)
         web.requestFocus()
         handleAuthIntent(intent)
     }
@@ -640,7 +647,7 @@ class MainActivity : AppCompatActivity() {
         CookieManager.getInstance().getCookie("https://www.youtube.com")?.takeIf { it.isNotBlank() }?.let {
             req.header("Cookie", it)
         }
-        val response = http.newCall(
+        val response = YtTunnel.client(http).newCall(
             req.post(payload.toString().toRequestBody("application/json".toMediaType())).build()
         ).execute()
         val text = response.use { it.body?.string().orEmpty() }
@@ -873,7 +880,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun getBearer(url: String, token: String): Pair<Int, String> {
-        val response = http.newCall(
+        val response = YtTunnel.client(http).newCall(
             Request.Builder().url(url).header("Authorization", "Bearer $token").header("Accept", "application/json").build()
         ).execute()
         return response.use { it.code to (it.body?.string().orEmpty()) }

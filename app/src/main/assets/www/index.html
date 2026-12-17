@@ -9,9 +9,19 @@
   [data-band="small"] { --bg:#f3f7f2; --fg:#1c2b22; --p:#2f7d4a; --s:#fbfffb; --m:#5d7264; --line:#d5e6d8; }
   [data-band="school"] { --bg:#f4f1ea; --fg:#1c2430; --p:#1d4e89; --s:#fffcf7; --m:#5c6878; --line:#ddd4c6; }
   [data-band="teen"] { --bg:#14181f; --fg:#f4efe6; --p:#e8b84a; --s:#1e242e; --m:#b3aa9c; --line:#313846; --on:#1a1408; }
+  [data-gender="girl"] { --p:#d4537e; --bg:#fff1f5; --s:#fffafb; --fg:#3a2030; --m:#8a6170; --line:#f3d0dc; }
+  [data-gender="boy"] { --p:#2f6fbe; --bg:#eef5ff; --s:#f8fbff; --fg:#1a2740; --m:#5d6e86; --line:#d3e2f5; }
+  [data-gender="girl"][data-band="small"] { --p:#c43b6e; --bg:#fdeef3; --s:#fff8fa; }
+  [data-gender="boy"][data-band="small"] { --p:#1f8a4c; --bg:#eef8f1; --s:#f7fff8; --line:#cfe6d4; }
+  [data-gender="girl"][data-band="school"] { --p:#8a4b9e; --bg:#f7f1fb; --s:#fcf8ff; --fg:#2a2033; --line:#e4d4ee; }
+  [data-gender="boy"][data-band="school"] { --p:#1d4e89; --bg:#f3f6fb; --s:#f8fbff; --fg:#1c2430; --line:#d5e0ee; }
+  [data-gender="girl"][data-band="teen"] { --bg:#1c1420; --fg:#f8eef4; --p:#e38ab0; --s:#2a1d2c; --m:#d4b8c6; --line:#433044; --on:#2a1420; }
+  [data-gender="boy"][data-band="teen"] { --bg:#121820; --fg:#eef3f8; --p:#7eb6ff; --s:#1b2430; --m:#b7c4d4; --line:#2c3a4c; --on:#101820; }
   [data-holiday="catholic"] { --p:#7a1f2b; --bg:#f8efe8; --s:#fff8f4; --line:#edd5cc; --fg:#2a1216; }
   [data-holiday="orthodox"] { --p:#c6a15a; --bg:#e7eef8; --s:#f7f9fd; --fg:#14233f; --line:#d5deee; --on:#1a1408; }
   [data-holiday="newyear"] { --bg:#0e1a2b; --fg:#f7f1e4; --p:#d4a017; --s:#162536; --m:#c8bba4; --line:#2a3d55; --on:#1a1408; }
+  [data-holiday="birthday"] { --bg:#fff6ea; --fg:#3a2418; --p:#e25b8a; --s:#fffdf8; --m:#8a6558; --line:#f0d7c4; --on:#fff; }
+  [data-holiday="birthday"][data-gender="boy"] { --p:#3d7ec8; --bg:#f3f8ff; --s:#f8fbff; --fg:#1a2740; --line:#d3e2f5; }
   * { box-sizing: border-box; }
   html, body { min-height: 100%; }
   body { margin:0; font-family: system-ui, "Roboto", sans-serif; background:
@@ -116,7 +126,8 @@
   .find { display:flex; gap:8px; margin-top:16px; }
   .find input { flex:1; }
   .snow { display:none; pointer-events:none; position:fixed; inset:0; overflow:hidden; z-index:0; }
-  [data-holiday="newyear"] .snow { display:block; }
+  [data-holiday="newyear"] .snow, [data-holiday="birthday"] .snow { display:block; }
+  [data-holiday="birthday"] .flake { color: var(--p); }
   .flake { position:absolute; top:-12px; color:#fff; opacity:.85; animation: fall linear infinite; }
   @keyframes fall { to { transform: translateY(105vh); } }
   @media (prefers-reduced-motion: reduce) { .flake { animation: none; display:none; } }
@@ -160,10 +171,10 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк|новост|сармат|ракет|пол[её] боя|военн|коммент\.фм/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.22";
+const APP_VERSION="1.0.23";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
-let state={dob:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0};
+let state={dob:"", gender:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0};
 const I18N={
   ru:{
     brand:"Звёздочка", born:"Когда родился ребёнок", bornHint:"Дальше только ролики этого возраста, от 0 месяцев до 18 лет. Дата остаётся на устройстве. Стрелки пульта двигают фокус, OK подтверждает.",
@@ -186,7 +197,8 @@ const I18N={
     xmas:"С Рождеством Христовым", xmasShort:"С Рождеством", ny:"С Новым годом",
     hCath:"Католическое Рождество. На полке спокойные ролики этого возраста.", hOrth:"Православное Рождество. Звезда над тихой полкой.", hNy:"Новый год. Снег за окном, внутри только подходящее по возрасту.",
     secAll:"Всё", secLullaby:"Колыбельные", secSongs:"Песенки", secCartoons:"Мультики", secAnimals:"Животные", secTales:"Сказки", secLearn:"Развивашки", secMusic:"Музыка", secLessons:"Уроки", secScience:"Наука", secStudy:"Учёба", secStories:"Истории", secBy:"Беларусь",
-    year:"Год", month:"Месяц", day:"День", months:"январь|февраль|март|апрель|май|июнь|июль|август|сентябрь|октябрь|ноябрь|декабрь", langUi:"Язык"
+    year:"Год", month:"Месяц", day:"День", months:"январь|февраль|март|апрель|май|июнь|июль|август|сентябрь|октябрь|ноябрь|декабрь", langUi:"Язык",
+    gender:"Пол", girl:"Девочка", boy:"Мальчик"
   },
   be:{
     brand:"Зорачка", born:"Калі нарадзілася дзіця", bornHint:"Далей толькі ролікі гэтага ўзросту, ад 0 месяцаў да 18 гадоў. Дата застаецца на прыладзе. Стрэлкі пульта рухаюць фокус, OK пацвярджае.",
@@ -209,7 +221,8 @@ const I18N={
     xmas:"З Ражством Хрыстовым", xmasShort:"З Ражством", ny:"З Новым годам",
     hCath:"Каталіцкае Ражство. На паліцы спакойныя ролікі гэтага ўзросту.", hOrth:"Праваслаўнае Ражство. Зорка над ціхай паліцай.", hNy:"Новы год. Снег за акном, унутры толькі падыходнае па ўзросце.",
     secAll:"Усё", secLullaby:"Калыханкі", secSongs:"Песенькі", secCartoons:"Мультфільмы", secAnimals:"Жывёлы", secTales:"Казкі", secLearn:"Развіццё", secMusic:"Музыка", secLessons:"Урокі", secScience:"Навука", secStudy:"Вучова", secStories:"Гісторыі", secBy:"Беларусь",
-    year:"Год", month:"Месяц", day:"Дзень", months:"студзень|люты|сакавік|красавік|май|чэрвень|ліпень|жнівень|верасень|кастрычнік|лістапад|снежань", langUi:"Мова"
+    year:"Год", month:"Месяц", day:"Дзень", months:"студзень|люты|сакавік|красавік|май|чэрвень|ліпень|жнівень|верасень|кастрычнік|лістапад|снежань", langUi:"Мова",
+    gender:"Пол", girl:"Дзяўчынка", boy:"Хлопчык"
   }
 };
 function t(k){ const pack=I18N[state.lang]||I18N.ru; return pack[k]||I18N.ru[k]||k; }
@@ -323,6 +336,8 @@ function ornament(h){
   if(h==="catholic") return `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#7a1f2b" d="M8 40h48v6H8z"/><path fill="#d4a017" d="M32 6l4 12h12l-10 7 4 12-10-7-10 7 4-12-10-7h12z"/><path fill="#c4552a" d="M30 46h4v12h-4z"/></svg>`;
   if(h==="orthodox") return `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#1c3d6e" d="M30 4h4v56h-4zM8 30h48v4H8z"/><path fill="#c6a15a" d="M32 14l3 8h8l-6 5 2 8-7-5-7 5 2-8-6-5h8z"/></svg>`;
   if(h==="newyear") return `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#1c4b32" d="M32 6l14 44H18z"/><path fill="#d4a017" d="M32 18l2 6h6l-5 4 2 6-5-4-5 4 2-6-5-4h6z"/><rect fill="#7a1f2b" x="28" y="50" width="8" height="8"/></svg>`;
+  if(state.gender==="girl") return `<svg viewBox="0 0 64 64" aria-hidden="true"><circle fill="#e25b8a" cx="32" cy="16" r="8"/><circle fill="#e25b8a" cx="16" cy="32" r="8"/><circle fill="#e25b8a" cx="48" cy="32" r="8"/><circle fill="#e25b8a" cx="32" cy="48" r="8"/><circle fill="#f2c14e" cx="32" cy="32" r="7"/></svg>`;
+  if(state.gender==="boy") return `<svg viewBox="0 0 64 64" aria-hidden="true"><circle fill="#2f6fbe" cx="32" cy="32" r="18"/><path fill="none" stroke="#fff" stroke-width="2" d="M16 32h32M32 16c8 6 8 26 0 32M32 16c-8 6-8 26 0 32"/></svg>`;
   return `<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" d="M32 6l6 16h16l-13 10 5 16-14-10-14 10 5-16L10 22h16z"/></svg>`;
 }
 function classify(title, description, adult, pg, ageMin){
@@ -688,13 +703,14 @@ function paintSkin(){
   document.documentElement.lang=state.lang==="be"?"be":"ru";
   document.title=t("brand");
   document.body.dataset.band=band(age);
+  document.body.dataset.gender=state.gender==="boy"||state.gender==="girl"?state.gender:"";
   document.body.dataset.holiday=holiday();
   const close=$("close");
   const stay=$("stay");
   if(close) close.textContent=state.lang==="be"?"Назад":"Назад";
   if(stay) stay.textContent=t("stay");
   const snow=$("snow");
-  if(holiday()==="newyear" && !snow.childElementCount){
+  if((holiday()==="newyear" || holiday()==="birthday") && !snow.childElementCount){
     for(let i=0;i<14;i++){
       const f=document.createElement("span");
       f.className="flake";
@@ -730,6 +746,11 @@ function renderGate(){
       <button type="button" class="pick${state.lang==="ru"?" on":""}" id="langRu">Русский</button>
       <button type="button" class="pick${state.lang==="be"?" on":""}" id="langBe">Беларуская</button>
     </div>
+    <p class="muted" style="margin-top:10px">${escapeHtml(t("gender"))}</p>
+    <div class="langs">
+      <button type="button" class="pick${state.gender==="girl"?" on":""}" id="genGirl">${escapeHtml(t("girl"))}</button>
+      <button type="button" class="pick${state.gender==="boy"?" on":""}" id="genBoy">${escapeHtml(t("boy"))}</button>
+    </div>
     <h1>${escapeHtml(t("born"))}</h1>
     <p class="muted">${escapeHtml(t("bornHint"))}</p>
     <div class="steps">
@@ -745,6 +766,8 @@ function renderGate(){
   document.querySelectorAll(".step button").forEach(btn=>btn.onclick=()=>step(btn.dataset.k, Number(btn.dataset.d)));
   $("langRu").onclick=()=>setLang("ru");
   $("langBe").onclick=()=>setLang("be");
+  $("genGirl").onclick=()=>setGender("girl");
+  $("genBoy").onclick=()=>setGender("boy");
   $("go").onclick=()=>{
     const value=isoParts();
     if(!ageOk(value)) return;
@@ -753,6 +776,18 @@ function renderGate(){
     state.dob=value;
     renderShelf();
   };
+}
+function setGender(g){
+  const box=$("tags");
+  if(box) state.tags=box.value;
+  state.gender=g==="boy"?"boy":"girl";
+  writeKey("gender", state.gender);
+  paintSkin();
+  if($("go")) renderGate();
+  else if($("genGirl")){
+    $("genGirl").classList.toggle("on", state.gender==="girl");
+    $("genBoy").classList.toggle("on", state.gender==="boy");
+  }
 }
 function setLang(lang){
   const box=$("tags");
@@ -1059,6 +1094,11 @@ function showParentForm(){
       <button type="button" class="pick${state.lang==="ru"?" on":""}" id="langRu">Русский</button>
       <button type="button" class="pick${state.lang==="be"?" on":""}" id="langBe">Беларуская</button>
     </div>
+    <p class="muted" style="margin-top:10px">${escapeHtml(t("gender"))}</p>
+    <div class="langs">
+      <button type="button" class="pick${state.gender==="girl"?" on":""}" id="genGirl">${escapeHtml(t("girl"))}</button>
+      <button type="button" class="pick${state.gender==="boy"?" on":""}" id="genBoy">${escapeHtml(t("boy"))}</button>
+    </div>
     <label for="tags">${escapeHtml(t("tagsLabel"))}</label>
     <textarea id="tags" rows="3" placeholder="${escapeHtml(t("tagsPh"))}">${escapeHtml(state.tags)}</textarea>
     <p class="muted">${escapeHtml(t("tagsHint"))}</p>
@@ -1079,6 +1119,8 @@ function showParentForm(){
     </div>`;
   $("langRu").onclick=()=>{ state.lang="ru"; writeKey("lang","ru"); showParentForm(); };
   $("langBe").onclick=()=>{ state.lang="be"; writeKey("lang","be"); showParentForm(); };
+  $("genGirl").onclick=()=>setGender("girl");
+  $("genBoy").onclick=()=>setGender("boy");
   $("connectVk").onclick=()=>connect("vk");
   $("connectYt").onclick=()=>connect("yt");
   $("pasteYt").onclick=()=>pasteInto("yt");
@@ -1203,6 +1245,7 @@ async function boot(){
   state.vkUser=readKey("vkuser")==="1";
   state.ytUser=readKey("ytuser")==="1";
   state.lang=readKey("lang")==="be"?"be":"ru";
+  state.gender=readKey("gender")==="boy"?"boy":(readKey("gender")==="girl"?"girl":"");
   state.tags=readKey("tags");
   state.taste=loadTaste();
   const now=new Date();
