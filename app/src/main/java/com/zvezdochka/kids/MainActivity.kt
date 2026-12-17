@@ -1,3 +1,5 @@
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.zvezdochka.kids
 
 import android.content.ClipData
@@ -62,6 +64,13 @@ class MainActivity : AppCompatActivity() {
 
     private val http = OkHttpClient.Builder()
         .callTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    private val mediaHttp = OkHttpClient.Builder()
+        .callTimeout(0, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -281,6 +290,69 @@ class MainActivity : AppCompatActivity() {
         val vk = host == "vk.com" || host == "m.vk.com" || host == "vkvideo.ru" ||
             host.endsWith(".vk.com") || host.endsWith(".vkvideo.ru")
         return vk && path.contains("video_ext")
+    }
+
+    private fun isVkCdn(request: WebResourceRequest): Boolean {
+        if (!request.method.equals("GET", true)) return false
+        val host = request.url.host?.lowercase(Locale.ROOT) ?: return false
+        if (host == "okcdn.ru" || host.endsWith(".okcdn.ru") ||
+            host.endsWith(".vkuser.net") || host.endsWith(".vkuservideo.net") ||
+            host.endsWith(".vk-cdn.net") || host.endsWith(".mycdn.me")
+        ) {
+            return true
+        }
+        val blob = (request.url.path ?: "") + "?" + (request.url.query ?: "")
+        return host.endsWith(".userapi.com") && (blob.contains(".mp4") || blob.contains(".m3u8"))
+    }
+
+    private fun proxyVkCdn(request: WebResourceRequest): WebResourceResponse? {
+        return try {
+            val builder = Request.Builder()
+                .url(request.url.toString())
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                )
+                .header("Referer", "https://vk.com/")
+                .header("Origin", "https://vk.com")
+                .header("Accept", "*/*")
+                .header("Accept-Encoding", "identity")
+            val range = request.requestHeaders.entries.firstOrNull { it.key.equals("Range", true) }?.value
+            if (!range.isNullOrBlank()) builder.header("Range", range)
+            val response = mediaHttp.newCall(builder.build()).execute()
+            val code = response.code
+            val sniffed = response.header("Content-Type")?.substringBefore(";")?.trim().orEmpty()
+            val type = sniffed.ifBlank {
+                if (request.url.toString().contains(".m3u8", ignoreCase = true)) "application/vnd.apple.mpegurl" else "video/mp4"
+            }
+            val headers = linkedMapOf(
+                "Access-Control-Allow-Origin" to "*",
+                "Accept-Ranges" to "bytes"
+            )
+            response.header("Content-Length")?.let { headers["Content-Length"] = it }
+            response.header("Content-Range")?.let { headers["Content-Range"] = it }
+            val reason = when (code) {
+                200 -> "OK"
+                206 -> "Partial Content"
+                else -> response.message.ifBlank { "ERR" }
+            }
+            val body = response.body ?: run {
+                response.close()
+                return null
+            }
+            val stream = object : java.io.FilterInputStream(body.byteStream()) {
+                override fun close() {
+                    try {
+                        super.close()
+                    } finally {
+                        response.close()
+                    }
+                }
+            }
+            WebResourceResponse(type, null, code, reason, headers, stream)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun withReferer(request: WebResourceRequest, referer: String): WebResourceResponse? {
@@ -1110,6 +1182,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun refreshVkUserId(): String {
+        val prefs = getSharedPreferences("zvezda", MODE_PRIVATE)
+        val refresh = prefs.getString("vk_refresh", "").orEmpty()
+        if (refresh.isBlank()) return ""
+        val fields = linkedMapOf(
+            "grant_type" to "refresh_token",
+            "refresh_token" to refresh,
+            "client_id" to VK_CLIENT,
+            "device_id" to prefs.getString("vk_device", "").orEmpty(),
+            "state" to randomToken()
+        )
+        var raw = try {
+            postForm("https://id.vk.ru/oauth2/auth", formBody(fields))
+        } catch (_: Exception) {
+            return ""
+        }
+        if (!raw.contains("access_token")) {
+            fields["client_secret"] = VK_SECRET
+            raw = try {
+                postForm("https://id.vk.ru/oauth2/auth", formBody(fields))
+            } catch (_: Exception) {
+                return ""
+            }
+        }
+        val json = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            return ""
+        }
+        val token = json.optString("access_token")
+        val uid = readUserId(json).ifBlank { idFromJwt(json.optString("id_token")) }
+        val edit = prefs.edit()
+        if (token.isNotBlank()) edit.putString("vk", token)
+        if (json.optString("refresh_token").isNotBlank()) edit.putString("vk_refresh", json.optString("refresh_token"))
+        if (json.optString("id_token").isNotBlank()) edit.putString("vk_id_token", json.optString("id_token"))
+        if (uid.matches(Regex("^[1-9][0-9]{0,15}$"))) edit.putString("vkid", uid).putString("vkuser", "1")
+        edit.commit()
+        return if (uid.matches(Regex("^[1-9][0-9]{0,15}$"))) uid else ""
+    }
+
     private fun readUserId(json: JSONObject): String {
         val user = json.optJSONObject("user")
         val values = arrayOf(json.opt("user_id"), json.opt("sub"), user?.opt("user_id"), user?.opt("id"))
@@ -1141,7 +1253,7 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun set(key: String, value: String) {
-            if (key.length > 40 || value.length > 80000) return
+            if (key.length > 40 || value.length > 160000) return
             prefs.edit().putString(key, value).apply()
         }
 
@@ -1260,10 +1372,18 @@ class MainActivity : AppCompatActivity() {
         fun ensureVkId(): String {
             val have = prefs.getString("vkid", "").orEmpty()
             if (have.matches(Regex("^[1-9][0-9]{0,15}$"))) return have
+            val fromJwt = idFromJwt(prefs.getString("vk_id_token", "").orEmpty())
+            if (fromJwt.matches(Regex("^[1-9][0-9]{0,15}$"))) {
+                prefs.edit().putString("vkid", fromJwt).putString("vkuser", "1").commit()
+                return fromJwt
+            }
             val token = prefs.getString("vk", "").orEmpty()
-            if (token.isBlank()) return ""
-            startVkIdFetch(token)
-            return ""
+            val fetched = if (token.isBlank()) "" else fetchVkUserId(token)
+            if (fetched.matches(Regex("^[1-9][0-9]{0,15}$"))) {
+                prefs.edit().putString("vkid", fetched).putString("vkuser", "1").commit()
+                return fetched
+            }
+            return refreshVkUserId()
         }
 
         @JavascriptInterface
@@ -1389,7 +1509,7 @@ class MainActivity : AppCompatActivity() {
                     } catch (_: Exception) {
                     }
                 }
-                var url = "$base&task=history.$op&vkid=$id&key=$key"
+                var url = "$base&task=history.$op&format=raw&vkid=$id&key=$key"
                 val form = if (op == "pull") "" else {
                     val json = JSONObject(if (body.trim().startsWith("{")) body else "{}")
                     val taste = if (json.opt("taste") is JSONObject) json.getJSONObject("taste") else json

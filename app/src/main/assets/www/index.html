@@ -177,7 +177,7 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк|новост|сармат|ракет|пол[её] боя|военн|коммент\.фм/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.27";
+const APP_VERSION="1.0.28";
 const HIST_KEY="c4e8a1b09f6d2745ab31e0c87d5f2a64";
 const HIST_BASE="https://xn----8sbgknpmsdm.xn--p1ai/index.php?option=com_zvhistory";
 const $=id=>document.getElementById(id);
@@ -285,7 +285,7 @@ function saveTaste(t){
 }
 function clipThumb(raw){
   const u=String(raw||"");
-  return /^https:\/\//.test(u) && u.length<=400 ? u : "";
+  return /^https:\/\//.test(u) && u.length<=900 ? u : "";
 }
 function clipProgress(raw){
   const rows=[];
@@ -364,13 +364,14 @@ function applyRemote(taste){
   if(text===JSON.stringify(state.taste)) return;
   writeKey("taste", text);
   state.taste=merged;
+  if($("cont")) paintContinue();
 }
 let pushTimer=0;
 function historyReq(op, taste){
   return new Promise(function(resolve){
     if(!/^[1-9][0-9]{0,15}$/.test(state.vkid||"")){ resolve({ok:false, error:"vkid"}); return; }
     const xhr=new XMLHttpRequest();
-    const url=HIST_BASE+"&task=history."+op+"&vkid="+encodeURIComponent(state.vkid)+"&key="+encodeURIComponent(HIST_KEY);
+    const url=HIST_BASE+"&task=history."+op+"&format=raw&vkid="+encodeURIComponent(state.vkid)+"&key="+encodeURIComponent(HIST_KEY);
     let done=false;
     const finish=function(data){ if(done) return; done=true; resolve(data||{ok:false}); };
     xhr.open(op==="pull"?"GET":"POST", url, true);
@@ -407,10 +408,17 @@ function pushTaste(){
   pushTimer=setTimeout(function(){
     const payload={taste:state.taste};
     historyReq("push", payload).then(function(data){
-      if(data && data.ok && data.taste){ noteHist(data); applyRemote(data.taste); return; }
-      if(data && data.ok){ noteHist(data); return; }
-      try { AndroidBridge.history("push", JSON.stringify(payload)); } catch(e) {}
-      noteHist(data);
+      if(data && data.ok){
+        noteHist(data);
+        if(data.taste) applyRemote(data.taste);
+        return;
+      }
+      let queued=false;
+      try {
+        const bridge=JSON.parse(AndroidBridge.history("push", JSON.stringify(payload))||"{}");
+        queued=!!(bridge && (bridge.ok || bridge.queued));
+      } catch(e) {}
+      if(!queued) noteHist(data);
     });
   }, 400);
 }
@@ -426,11 +434,16 @@ async function syncHistory(){
   if(!data || !data.ok){
     try { data=JSON.parse(AndroidBridge.history("pull","{}")||"{}"); } catch(e) { data={ok:false}; }
   }
-  noteHist(data);
-  if(data && data.ok && data.taste) applyRemote(data.taste);
+  if(data && data.ok){
+    noteHist(data);
+    if(data.taste) applyRemote(data.taste);
+  }
   const local=state.taste||{};
   const worth=Object.keys(local.progress||{}).length || (local.finished||[]).length || Object.keys(local.tags||{}).length || Object.keys(local.authors||{}).length;
-  if(!worth) return;
+  if(!worth){
+    if(!data || !data.ok) noteHist(data||{ok:false});
+    return;
+  }
   if(data && data.ok && data.taste && JSON.stringify(state.taste)===JSON.stringify(data.taste)) return;
   const pushed=await historyReq("push", {taste:state.taste});
   if(pushed && pushed.ok){
@@ -438,7 +451,12 @@ async function syncHistory(){
     if(pushed.taste) applyRemote(pushed.taste);
     return;
   }
-  try { AndroidBridge.history("push", JSON.stringify({taste:state.taste})); } catch(e) {}
+  let queued=false;
+  try {
+    const bridge=JSON.parse(AndroidBridge.history("push", JSON.stringify({taste:state.taste}))||"{}");
+    queued=!!(bridge && (bridge.ok || bridge.queued));
+  } catch(e) {}
+  if(!queued) noteHist(pushed||{ok:false});
 }
 function tasteOf(v){
   let s=0;
@@ -1340,6 +1358,7 @@ function stopNative(){
 }
 function playVk(v, start, token){
   stopFilm();
+  state.htmlVk=false;
   const queue=[];
   const pushUrl=function(url, kind){
     if(!/^https:\/\//.test(url||"")) return;
@@ -1367,9 +1386,18 @@ function playVk(v, start, token){
       if(!fresh){
         fresh=true;
         const media=resolveVkMedia(v);
+        if(media.mp4) v.file=media.mp4;
+        if(media.hls) v.hls=media.hls;
         pushUrl(media.mp4, "mp4");
         pushUrl(media.hls, "hls");
         if(queue.length){ kick(); return; }
+      }
+      const direct=v.file||v.hls||"";
+      if(!state.htmlVk && /^https:\/\//.test(direct)){
+        state.htmlVk=true;
+        stopNative();
+        playFilm(direct, start, failVisible);
+        return;
       }
       failVisible();
       return;
