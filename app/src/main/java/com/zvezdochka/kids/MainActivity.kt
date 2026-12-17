@@ -523,7 +523,12 @@ class MainActivity : AppCompatActivity() {
                     toast(json.optString("error_description").ifBlank { "VK не выдал доступ" })
                     return@Thread
                 }
-                prefs.edit().putString("vk_device", device).putString("vk_refresh", json.optString("refresh_token")).apply()
+                val uid = json.optLong("user_id").takeIf { it > 0 }?.toString() ?: fetchVkUserId(token)
+                prefs.edit()
+                    .putString("vk_device", device)
+                    .putString("vk_refresh", json.optString("refresh_token"))
+                    .putString("vkid", uid)
+                    .apply()
                 runOnUiThread { deliverAuth("vk", token) }
             } catch (_: Exception) {
                 toast("Нет связи с VK")
@@ -963,6 +968,28 @@ class MainActivity : AppCompatActivity() {
         return text
     }
 
+    private fun fetchVkUserId(token: String): String {
+        if (token.isBlank()) return ""
+        try {
+            val url = "https://api.vk.com/method/users.get?v=5.199&access_token=" + URLEncoder.encode(token, "UTF-8")
+            val text = http.newCall(Request.Builder().url(url).build()).execute().use { it.body?.string().orEmpty() }
+            val id = JSONObject(text).optJSONArray("response")?.optJSONObject(0)?.optLong("id") ?: 0L
+            if (id > 0) return id.toString()
+        } catch (_: Exception) {
+        }
+        return try {
+            val raw = postForm(
+                "https://id.vk.ru/oauth2/user_info",
+                formBody(mapOf("client_id" to VK_CLIENT, "access_token" to token))
+            )
+            val json = JSONObject(raw)
+            val id = json.optJSONObject("user")?.optLong("user_id") ?: json.optLong("user_id")
+            if (id > 0) id.toString() else ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     private inner class StoreBridge {
         private val prefs = getSharedPreferences("zvezda", MODE_PRIVATE)
 
@@ -1058,6 +1085,44 @@ class MainActivity : AppCompatActivity() {
                 path.endsWith(".apk")
             if (!ok) return
             runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+        }
+
+        @JavascriptInterface
+        fun ensureVkId(): String {
+            val have = prefs.getString("vkid", "").orEmpty()
+            if (have.matches(Regex("^[1-9][0-9]{0,15}$"))) return have
+            val token = prefs.getString("vk", "").orEmpty()
+            if (token.isBlank()) return ""
+            val id = fetchVkUserId(token)
+            if (id.isBlank()) return ""
+            prefs.edit().putString("vkid", id).putString("vkuser", "1").apply()
+            return id
+        }
+
+        @JavascriptInterface
+        fun history(op: String, body: String): String {
+            return try {
+                val id = ensureVkId()
+                if (!id.matches(Regex("^[1-9][0-9]{0,15}$"))) return "{\"ok\":false}"
+                val key = "c4e8a1b09f6d2745ab31e0c87d5f2a64"
+                val base = "https://xn----8sbgknpmsdm.xn--p1ai/index.php?option=com_zvhistory"
+                val call = if (op == "pull") {
+                    Request.Builder()
+                        .url("$base&task=history.pull&vkid=$id")
+                } else {
+                    val payload = JSONObject(if (body.trim().startsWith("{")) body else "{}")
+                    payload.put("vkid", id.toLong())
+                    Request.Builder()
+                        .url("$base&task=history.push")
+                        .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                }
+                val text = http.newBuilder().callTimeout(6, TimeUnit.SECONDS).build().newCall(
+                    call.header("X-Zvhistory-Key", key).header("Accept", "application/json").build()
+                ).execute().use { it.body?.string().orEmpty() }
+                if (text.startsWith("{")) text else "{\"ok\":false}"
+            } catch (_: Exception) {
+                "{\"ok\":false}"
+            }
         }
     }
 

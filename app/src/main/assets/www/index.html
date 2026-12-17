@@ -171,10 +171,10 @@ const SCHOOL=/школ|урок|физик|хими|истор|математи�
 const TEEN=/летсплей|обзор игр|майнкрафт|minecraft|сервер|донатер|аниме|к-поп|k-pop/i;
 const BLOCK=/ужас|хоррор|крипи|skibidi|скибиди|brawl|бравл|roblox|роблокс|убий|blood|кровь|страшил|эроти|секс|18\+|пранк|смерть|оружи|войн|вайна|зброя|наркот|казино|ставк|новост|сармат|ракет|пол[её] боя|военн|коммент\.фм/i;
 const AD=/реклам|промокод|спонсорск|распродаж|промоакци|партн[её]рский ролик|скидк[аи] до/i;
-const APP_VERSION="1.0.23";
+const APP_VERSION="1.0.24";
 const $=id=>document.getElementById(id);
 const MONTHS=["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
-let state={dob:"", gender:"", yt:"", vk:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0};
+let state={dob:"", gender:"", yt:"", vk:"", vkid:"", vkUser:false, ytUser:false, videos:[], current:null, played:0, count:null, timer:0, ytUp:null, parts:{y:2022,m:6,d:15}, taste:{tags:{},authors:{},finished:[]}, sawPlay:false, settled:false, held:false, pending:null, section:"all", updateUrl:"", updateTag:"", lang:"ru", preview:0, tags:"", pos:0, dur:0, paused:true, chrome:0};
 const I18N={
   ru:{
     brand:"Звёздочка", born:"Когда родился ребёнок", bornHint:"Дальше только ролики этого возраста, от 0 месяцев до 18 лет. Дата остаётся на устройстве. Стрелки пульта двигают фокус, OK подтверждает.",
@@ -191,6 +191,7 @@ const I18N={
     ytHelp:"Откроется вход в аккаунт YouTube. После входа страница закроется сама. Ленту и Shorts приложение не показывает. Ролики YouTube на полке ищутся и без этого входа и идут во встроенном плеере.",
     vkHelp:"Откроется обычный вход ВКонтакте. Если VK пишет «слишком много попыток», это ограничение VK: подождите и не нажимайте вход снова, иначе пауза станет дольше. Ролики VK на полке появляются, когда вход удался или вставлен токен.",
     vkIn:"VK: вход выполнен", ytIn:"YouTube: вход выполнен",
+    vkHist:"История просмотра общая для этого входа VK.",
     updateTitle:"Доступна версия", updateBody:"Файл ставится поверх этой установки. Дата рождения и плейлист остаются на устройстве.", updateBtn:"Обновить поверх",
     nextIn:"Ещё одна история через", similar:"похожее", stay:"Хочу ещё это",
     quiet:"Тихий вечер", watch:"Что посмотрим", today:"Подборка на сегодня", foryou:"Для тебя",
@@ -215,6 +216,7 @@ const I18N={
     ytHelp:"Адкрыецца ўваход у акаўнт YouTube. Пасля ўваходу старонка закрыецца сама. Стужку і Shorts праграма не паказвае. Ролікі YouTube на паліцы шукаюцца і без гэтага ўваходу і ідуць ва ўбудаваным плэеры.",
     vkHelp:"Адкрыецца звычайны ўваход УКантакце. Калі VK піша «слишком много попыток», гэта абмежаванне VK: пачакайце і не націскайце ўваход зноў. Ролікі VK на паліцы з'яўляюцца, калі ўваход атрымаўся або ўстаўлены токен.",
     vkIn:"VK: уваход выкананы", ytIn:"YouTube: уваход выкананы",
+    vkHist:"Гісторыя прагляду агульная для гэтага ўваходу VK.",
     updateTitle:"Даступная версія", updateBody:"Файл ставіцца паверх гэтай усталявання. Дата нараджэння і плэйліст застаюцца на прыладзе.", updateBtn:"Абнавіць паверх",
     nextIn:"Яшчэ адна гісторыя праз", similar:"падобнае", stay:"Хачу яшчэ гэта",
     quiet:"Ціхі вечар", watch:"Што паглядзім", today:"Падборка на сёння", foryou:"Для цябе",
@@ -260,6 +262,64 @@ function saveTaste(t){
   const next={ tags:clipMap(t.tags), authors:clipMap(t.authors), finished:(t.finished||[]).slice(0,40) };
   writeKey("taste", JSON.stringify(next));
   state.taste=next;
+  pushTaste();
+}
+function clipScore(n){ return Math.max(-8, Math.min(12, Math.round(Number(n)||0))); }
+function mergeMap(a,b){
+  const o={};
+  Object.keys(a||{}).forEach(function(k){ const n=clipScore(a[k]); if(n) o[k]=n; });
+  Object.keys(b||{}).forEach(function(k){
+    const v=clipScore(b[k]);
+    const c=o[k]||0;
+    if(!v) return;
+    if(!c) o[k]=v;
+    else if((c>=0&&v>=0)||(c<=0&&v<=0)) o[k]=Math.abs(v)>Math.abs(c)?v:c;
+    else o[k]=clipScore(c+v);
+    if(!o[k]) delete o[k];
+  });
+  return o;
+}
+function mergeTaste(a,b){
+  const finished=[];
+  (b&&b.finished||[]).concat(a&&a.finished||[]).forEach(function(id){
+    id=String(id||"");
+    if(id && finished.indexOf(id)<0 && finished.length<40) finished.push(id);
+  });
+  return { tags:mergeMap(a&&a.tags, b&&b.tags), authors:mergeMap(a&&a.authors, b&&b.authors), finished:finished };
+}
+function applyRemote(taste){
+  const merged=mergeTaste(state.taste, taste);
+  const text=JSON.stringify(merged);
+  if(text===JSON.stringify(state.taste)) return;
+  writeKey("taste", text);
+  state.taste=merged;
+}
+let pushTimer=0;
+function pushTaste(){
+  if(!state.vkid) return;
+  clearTimeout(pushTimer);
+  pushTimer=setTimeout(function(){
+    try {
+      const raw=AndroidBridge.history("push", JSON.stringify({taste:state.taste}));
+      const data=JSON.parse(raw||"{}");
+      if(data && data.ok && data.taste) applyRemote(data.taste);
+    } catch(e) {}
+  }, 400);
+}
+function syncHistory(){
+  try {
+    if(!window.AndroidBridge || !AndroidBridge.ensureVkId) return;
+    const id=String(AndroidBridge.ensureVkId()||"");
+    if(!/^[1-9][0-9]{0,15}$/.test(id)){ state.vkid=""; return; }
+    state.vkid=id;
+    writeKey("vkid", id);
+    const data=JSON.parse(AndroidBridge.history("pull","{}")||"{}");
+    if(!data || !data.ok || !data.taste) return;
+    applyRemote(data.taste);
+    if(JSON.stringify(state.taste)!==JSON.stringify(mergeTaste(data.taste, data.taste))){
+      AndroidBridge.history("push", JSON.stringify({taste:state.taste}));
+    }
+  } catch(e) {}
 }
 function tasteOf(v){
   let s=0;
@@ -1107,6 +1167,7 @@ function showParentForm(){
     <label for="vk">${escapeHtml(t("vkLabel"))}</label>
     <input id="vk" type="password" value="${escapeHtml(state.vk)}" autocomplete="off">
     <p class="muted" id="authNote">${escapeHtml([state.vkUser?t("vkIn"):"", state.ytUser?t("ytIn"):""].filter(Boolean).join(" · "))}</p>
+    ${state.vkid?`<p class="muted">${escapeHtml(t("vkHist"))}</p>`:""}
     <p class="muted">${escapeHtml(t("keysHint"))}</p>
     <div class="stack">
       <button class="btn" id="connectVk" type="button">${escapeHtml(t("connectVk"))}</button>
@@ -1130,6 +1191,7 @@ function showParentForm(){
     state.yt=extractYt($("yt").value)||$("yt").value.trim();
     state.vk=extractVk($("vk").value)||$("vk").value.trim();
     writeKey("yt", state.yt); writeKey("vk", state.vk);
+    if(state.vk) syncHistory();
     $("sheet").style.display="none";
     renderShelf();
   };
@@ -1152,7 +1214,7 @@ function pasteInto(kind){
   if(input && clean) input.value=clean;
 }
 window.zvezdaUser=function(kind){
-  if(kind==="vk"){ state.vkUser=true; writeKey("vkuser","1"); }
+  if(kind==="vk"){ state.vkUser=true; writeKey("vkuser","1"); syncHistory(); }
   if(kind==="yt"){ state.ytUser=true; writeKey("ytuser","1"); }
   const note=$("authNote");
   if(note) note.textContent=[state.vkUser?t("vkIn"):"", state.ytUser?t("ytIn"):""].filter(Boolean).join(" · ");
@@ -1167,9 +1229,12 @@ window.zvezdaAuth=function(kind, value){
     return;
   }
   const clean=kind==="yt"?extractYt(raw):extractVk(raw);
-  if(!clean) return;
+  if(!clean){
+    if(kind==="vk") syncHistory();
+    return;
+  }
   if(kind==="yt"){ state.yt=clean; writeKey("yt", clean); }
-  else { state.vk=clean; writeKey("vk", clean); }
+  else { state.vk=clean; writeKey("vk", clean); state.vkUser=true; writeKey("vkuser","1"); syncHistory(); }
   const input=$(kind);
   if(input) input.value=clean;
 };
@@ -1248,6 +1313,8 @@ async function boot(){
   state.gender=readKey("gender")==="boy"?"boy":(readKey("gender")==="girl"?"girl":"");
   state.tags=readKey("tags");
   state.taste=loadTaste();
+  state.vkid=readKey("vkid");
+  syncHistory();
   const now=new Date();
   const back=new Date(now.getFullYear()-4, now.getMonth(), now.getDate());
   state.parts={y:back.getFullYear(), m:back.getMonth()+1, d:back.getDate()};
