@@ -13,8 +13,8 @@ android {
         applicationId = "com.zvezdochka.kids"
         minSdk = 24
         targetSdk = 34
-        versionCode = 31
-        versionName = "1.0.31"
+        versionCode = 32
+        versionName = "1.0.32"
     }
 
     signingConfigs {

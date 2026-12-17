@@ -1584,6 +1584,6 @@ class MainActivity : AppCompatActivity() {
         private const val YT_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
         private const val YT_TV = "145733499592-nfrkuho8g9lj58ejhjkif3oa8sl6h5a3.apps.googleusercontent.com"
         const val VK_UA =
-            "Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36"
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
     }
 }

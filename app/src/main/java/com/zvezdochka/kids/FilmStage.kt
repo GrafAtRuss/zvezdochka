@@ -58,14 +58,16 @@ class FilmStage(
     private var embedWeb: WebView? = null
     private var embedOn = false
     @Volatile private var embedSaw = false
+    private var embedUrl = ""
+    private var embedStart = 0.0
+    private var embedGen = 0
+    private var embedProbes = 0
     private var bottomBar: LinearLayout? = null
     private var sideNav: LinearLayout? = null
     private val hideChrome = Runnable {
         if (!embedOn && player?.isPlaying == true) chrome?.visibility = View.GONE
     }
-    private val embedWatch = Runnable {
-        if (embedOn && !embedSaw) emit("error")
-    }
+    private val embedWatch = Runnable { probeEmbed() }
     private val tick = object : Runnable {
         override fun run() {
             val current = player ?: return
@@ -101,6 +103,8 @@ class FilmStage(
         page.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         page.settings.javaScriptCanOpenWindowsAutomatically = false
         page.settings.userAgentString = MainActivity.VK_UA
+        page.settings.useWideViewPort = true
+        page.settings.loadWithOverviewMode = true
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(page, true)
         page.addJavascriptInterface(EmbedBridge(), "VkHost")
@@ -122,7 +126,15 @@ class FilmStage(
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                if (request.isForMainFrame && embedOn) emit("error")
+                if (!embedOn) return
+                val path = request.url.path ?: return
+                if (!path.contains("video_ext")) return
+                val code = error.errorCode
+                val fatal = code == WebViewClient.ERROR_HOST_LOOKUP ||
+                    code == WebViewClient.ERROR_CONNECT ||
+                    code == WebViewClient.ERROR_TIMEOUT ||
+                    code == WebViewClient.ERROR_IO
+                if (fatal) emit("error")
             }
         }
         overlay.addView(page, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -269,6 +281,7 @@ class FilmStage(
                 )
             val current = player ?: return@runOnUiThread
             playingUrl = url
+            embedGen++
             embedOn = false
             embedSaw = false
             handler.removeCallbacks(embedWatch)
@@ -314,22 +327,26 @@ class FilmStage(
             acceptError = false
             embedOn = true
             embedSaw = false
+            embedGen++
+            embedProbes = 0
+            embedUrl = embed
+            embedStart = start
             titleView?.text = listOf(source, title).filter { it.isNotBlank() }.joinToString("\n")
             bottomBar?.visibility = View.GONE
             sideNav?.visibility = View.VISIBLE
             val page = embedWeb ?: return@runOnUiThread
             page.visibility = View.VISIBLE
             chrome?.visibility = View.VISIBLE
-            val html = embedHtml(embed, start)
+            chrome?.bringToFront()
             page.loadDataWithBaseURL(
-                "https://xn----8sbgknpmsdm.xn--p1ai/embed",
-                html,
+                "https://vk.com/",
+                embedHtml(embed, start),
                 "text/html",
                 "utf-8",
-                "https://xn----8sbgknpmsdm.xn--p1ai/embed"
+                "https://vk.com/"
             )
             handler.removeCallbacks(embedWatch)
-            handler.postDelayed(embedWatch, 18000)
+            handler.postDelayed(embedWatch, 1600)
             poke()
         }
     }
@@ -381,7 +398,10 @@ class FilmStage(
         val host = android.net.Uri.parse(raw).host?.lowercase(Locale.ROOT) ?: return ""
         val allowed = host == "vk.com" || host.endsWith(".vk.com") || host == "vkvideo.ru" || host.endsWith(".vkvideo.ru")
         if (!allowed) return ""
-        var link = raw.replace("https://vk.com/video_ext.php", "https://vkvideo.ru/video_ext.php")
+        var link = raw
+            .replace("https://vkvideo.ru/video_ext.php", "https://vk.com/video_ext.php")
+            .replace("https://m.vk.com/video_ext.php", "https://vk.com/video_ext.php")
+            .replace("https://vk.ru/video_ext.php", "https://vk.com/video_ext.php")
         link = link.replace(Regex("[&?]__ref=[^&]*"), "")
         if (!link.contains("js_api=")) link += if (link.contains("?")) "&js_api=1" else "?js_api=1"
         if (!link.contains("autoplay=")) link += "&autoplay=1"
@@ -398,14 +418,13 @@ class FilmStage(
             "setTimeout(function(){vkCmd('play',0);},600);"
         }
         return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
-            "<meta name=\"referrer\" content=\"strict-origin-when-cross-origin\">" +
+            "<meta name=\"referrer\" content=\"unsafe-url\">" +
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
             "<style>html,body{margin:0;background:#000;height:100%}" +
             "iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}</style>" +
-            "</head><body><iframe id=\"f\" src=\"" + src + "\" referrerpolicy=\"strict-origin-when-cross-origin\" allow=\"autoplay; encrypted-media; fullscreen\" allowfullscreen></iframe>" +
-            "<script>function vkCmd(cmd,sec){var frame=document.getElementById('f');if(!frame||!frame.contentWindow)return;" +
-            "var msg=cmd==='seek'?{method:'seek',time:Number(sec)||0}:{method:cmd==='play'?'play':'pause'};" +
-            "try{frame.contentWindow.postMessage(msg,'*');}catch(e){}}" +
+            "</head><body><iframe id=\"f\" src=\"" + src + "\" referrerpolicy=\"unsafe-url\" allow=\"autoplay; encrypted-media; fullscreen\" allowfullscreen></iframe>" +
+            "<script>function vkVideo(){var frame=document.getElementById('f');try{var d=frame&&frame.contentDocument;if(d)return d.querySelector('video');}catch(e){}return null;}" +
+            "function vkCmd(cmd,sec){var v=vkVideo();if(v){if(cmd==='pause')v.pause();else if(cmd==='seek'){try{v.currentTime=Number(sec)||0;}catch(e){}}if(cmd!=='pause'){var p=v.play();if(p&&p.catch)p.catch(function(){});}}var frame=document.getElementById('f');if(!frame||!frame.contentWindow)return;var msg=cmd==='seek'?{method:'seek',time:Number(sec)||0}:{method:cmd==='play'?'play':'pause'};try{frame.contentWindow.postMessage(msg,'*');}catch(e){}}" +
             "window.vkCmd=vkCmd;window.addEventListener('message',function(e){var d=e.data;" +
             "if(typeof d==='string'){try{d=JSON.parse(d);}catch(err){return;}}" +
             "if(!d||typeof d!=='object'||!window.VkHost)return;" +
@@ -420,6 +439,39 @@ class FilmStage(
             "if(ev==='ended'||ev==='end')VkHost.state('ended');});" +
             resume +
             "</script></body></html>"
+    }
+
+    private val embedProbeJs =
+        "(function(){function grab(doc){if(!doc||!doc.body)return 'blank';" +
+            "var t=(doc.body.innerText||'').replace(/\\s+/g,' ').trim();" +
+            "var v=null;try{v=doc.querySelector('video');}catch(e){}" +
+            "if(v)return 'ok';" +
+            "if(/недоступн|смотреть на vk|unavailable/i.test(t))return 'bad';" +
+            "if(t.length<2)return 'blank';return 'wait';}" +
+            "var f=document.getElementById('f');if(!f)return grab(document);" +
+            "try{var w=f.contentWindow;if(!w)return 'blank';" +
+            "var href=String(w.location.href||'');if(!href||href==='about:blank')return 'blank';" +
+            "return grab(f.contentDocument||w.document);}catch(e){return 'cross';}})()"
+
+    private fun probeEmbed() {
+        val page = embedWeb ?: return
+        if (!embedOn || embedSaw) return
+        val gen = embedGen
+        page.evaluateJavascript(embedProbeJs) { raw ->
+            if (!embedOn || gen != embedGen || embedSaw) return@evaluateJavascript
+            when (raw?.trim()?.removeSurrounding("\"")) {
+                "ok", "cross" -> embedSaw = true
+                "bad" -> emit("error")
+                "wait" -> {
+                    embedProbes++
+                    if (embedProbes >= 6) embedSaw = true else handler.postDelayed(embedWatch, 1000)
+                }
+                else -> {
+                    embedProbes++
+                    if (embedProbes >= 10) emit("error") else handler.postDelayed(embedWatch, 1000)
+                }
+            }
+        }
     }
 
     private fun fetchEmbed(url: String): WebResourceResponse? {
@@ -452,15 +504,10 @@ class FilmStage(
     }
 
     private fun shimEmbed(html: ByteArray): ByteArray {
-        var text = html.toString(Charsets.UTF_8).replace("charset=windows-1251", "charset=utf-8")
-        val shim = "<script>try{Object.defineProperty(document,'referrer',{configurable:true,get:function(){return 'https://vk.com/';}});}catch(e){}</script>"
-        val head = text.indexOf("<head", ignoreCase = true)
-        val at = if (head >= 0) {
-            val gt = text.indexOf('>', head)
-            if (gt >= 0) gt + 1 else 0
-        } else 0
-        text = text.substring(0, at) + shim + text.substring(at)
-        return text.toByteArray(Charsets.UTF_8)
+        val text = html.toString(Charsets.UTF_8).replace("charset=windows-1251", "charset=utf-8")
+        val shim = "<script>try{var ref='https://vk.com/';var d={configurable:true,get:function(){return ref;}};" +
+            "Object.defineProperty(document,'referrer',d);}catch(e){}</script>"
+        return (shim + text).toByteArray(Charsets.UTF_8)
     }
 
     private inner class EmbedBridge {
@@ -529,6 +576,7 @@ class FilmStage(
 
     private fun hide() {
         acceptError = false
+        embedGen++
         embedOn = false
         embedSaw = false
         playingUrl = ""
